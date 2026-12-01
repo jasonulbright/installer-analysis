@@ -2613,7 +2613,7 @@ $window.Add_Closing({
     if ($script:AnalysisTimer)  { try { $script:AnalysisTimer.Stop() } catch { $null = $_ } }
     if ($script:BgPowerShell)   { try { [void]$script:BgPowerShell.Stop() } catch { $null = $_ }; try { $script:BgPowerShell.Dispose() } catch { $null = $_ } }
     if ($script:BgRunspace)     { try { $script:BgRunspace.Close() } catch { $null = $_ }; try { $script:BgRunspace.Dispose() } catch { $null = $_ } }
-    if ($script:SevenZipRunspace) { try { $script:SevenZipRunspace.CloseAsync() } catch { $null = $_ } }
+    Close-SuiteBgRunspace -Runspace $script:SevenZipRunspace
     # Best-effort temp-folder cleanup on close (locked files swallowed).
     if ($script:AnalysisTempRoot -and (Test-Path -LiteralPath $script:AnalysisTempRoot)) {
         try { Remove-Item -LiteralPath $script:AnalysisTempRoot -Recurse -Force -ErrorAction Stop } catch { $null = $_ }
