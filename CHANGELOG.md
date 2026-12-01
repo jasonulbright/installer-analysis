@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Tooltips for the Options path and log controls and the folder path buttons.
+
 ## [2026.11.22.0033] - 2026-11-22
 
 ## 1 shared module synchronized: no per-site data

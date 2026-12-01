@@ -911,6 +911,7 @@ function Update-BreadcrumbBar {
 
         $btn = New-Object System.Windows.Controls.Button
         $btn.Content = $seg.Label
+        $btn.ToolTip = 'Go to this level of the extracted files.'
         $btn.SetResourceReference([System.Windows.Controls.Button]::StyleProperty, 'BreadcrumbButtonStyle')
         if ($seg.IsCurrent) {
             $btn.IsEnabled = $false
@@ -1425,6 +1426,7 @@ function New-PathPickerPanel {
     [void]$grid.ColumnDefinitions.Add($c2)
 
     $txt = New-Object System.Windows.Controls.TextBox
+    $txt.ToolTip = 'Enter the path, or select Browse to pick it.'
     $txt.Text = [string]$global:Prefs[$PrefKey]
     $txt.FontSize = 12
     $txt.FontFamily = New-Object System.Windows.Media.FontFamily('Cascadia Code, Consolas, Courier New')
@@ -1438,6 +1440,7 @@ function New-PathPickerPanel {
 
     $btn = New-Object System.Windows.Controls.Button
     $btn.Content = 'Browse...'
+    $btn.ToolTip = 'Pick the path in a file or folder dialog.'
     $btn.Margin = [System.Windows.Thickness]::new(8,0,0,0)
     $btn.SetResourceReference([System.Windows.Controls.Button]::StyleProperty, 'DialogButton')
     [System.Windows.Controls.Grid]::SetColumn($btn, 1)
@@ -1494,6 +1497,7 @@ function New-LoggingPanel {
 
     $btn = New-Object System.Windows.Controls.Button
     $btn.Content = 'Open Logs Folder'
+    $btn.ToolTip = 'Open the session log folder in File Explorer.'
     $btn.SetResourceReference([System.Windows.Controls.Button]::StyleProperty, 'DialogButton')
     # Factory-returned handler needs GetNewClosure to see the captured
     # $localLogDir path when the click fires.
