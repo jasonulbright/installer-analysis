@@ -17,13 +17,27 @@ BeforeAll {
         'ConvertTo-RegistryRowText', 'Set-ActionBarVisible', 'Get-InspectTempDir', 'Get-DrillTempDir', 'Resolve-SevenZipPath',
         'Invoke-7zExtractSingle', 'Push-AnalysisStack', 'Pop-AnalysisStack', 'ConvertTo-StringsGridRows', 'New-AnalysisDataTable',
         'Get-SelectedPayloadEntries', 'Invoke-PayloadExtractToTemp', 'Invoke-PayloadCopyName', 'Invoke-PayloadCopyPath',
-        'Invoke-PayloadHash', 'Invoke-AnalyzeSelectedEmbedded', 'Open-EmbeddedInNewWindow', 'Invoke-PayloadExtractAll'
+        'Invoke-PayloadHash', 'Invoke-AnalyzeSelectedEmbedded', 'Open-EmbeddedInNewWindow', 'Invoke-PayloadExtractAll',
+        'Invoke-7zExtractBatch', 'Test-OwnedTempFolder', 'Write-ExtractCancel'
     foreach ($n in $wanted) {
         $def = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
         if (-not $def) { throw "function $n not found in the script" }
         # A function cut out of the script has no $PSScriptRoot and no $PSCommandPath (an automatic
         # variable that a test cannot set); give it the repository folder and a script path with spaces.
         . ([scriptblock]::Create($def.Extent.Text.Replace('$PSScriptRoot', "'$($script:AppRoot -replace "'", "''")'").Replace('$PSCommandPath', '$script:ShellScriptPath')))
+    }
+
+    # Stand-in for the work dialog: the work runs at once in this scope, so the mocks apply to it. $script:CancelWork
+    # sets Cancel before the work starts.
+    function Invoke-SevenZipWork {
+        param($Title, $Message, $ScriptBlock, $ArgumentList)
+        $null = $Title, $Message
+        $state = @{}
+        if ($script:CancelWork) { $state['Cancel'] = $true }
+        $failure = $null
+        try { & $ScriptBlock $state @ArgumentList }
+        catch { $failure = $_.Exception.Message }
+        return [pscustomobject]@{ Result = $state['Result']; Error = $failure; State = $state }
     }
 
     # Stand-ins for the controls: objects with the members that the functions use.
@@ -63,6 +77,8 @@ BeforeAll {
         $script:treeFiles = New-Object System.Windows.Controls.TreeView
         $script:Pasted = $null
         $script:Work = $null
+        $script:CancelWork = $false
+        $script:SevenZipCancelled = $false
     }
     # The functions look variables up through the scope chain; the fakes are script variables.
     function Get-Log { return [string]$script:txtLog.Text }
@@ -648,8 +664,7 @@ Describe 'Context menu actions on the payload' {
 
     It 'extracts selected entries to the temp folder and counts the successes' {
         Mock Resolve-SevenZipPath { 'C:\7z\7z.exe' }
-        $script:ExtractCall = 0
-        Mock Invoke-7zExtractSingle { $script:ExtractCall++; if ($EntryName -eq 'a.msi') { 'D:\x\a.msi' } else { $null } }
+        Mock Invoke-7zExtractBatch { [pscustomobject]@{ Cancelled = $false; Rows = @($EntryName | ForEach-Object { [pscustomobject]@{ Name = $_; Path = $(if ($_ -eq 'a.msi') { 'D:\x\a.msi' } else { $null }); Hash = '' } }) } }
         Invoke-PayloadExtractToTemp -Entries $script:Entries
         Get-Log | Should -BeLike '*Extracted 1/2 entries to *'
         $script:txtStatus.Text | Should -Be 'Extracted 1 entries to inspect folder'
@@ -664,11 +679,12 @@ Describe 'Context menu actions on the payload' {
     }
 
     It 'hashes the extracted files, copies the result and logs a failed extraction' {
+        Mock Resolve-SevenZipPath { 'C:\7z\7z.exe' }
         $good = Join-Path ([System.IO.Path]::GetTempPath()) ('ia-hash-' + [guid]::NewGuid().ToString('N') + '.bin')
         [System.IO.File]::WriteAllBytes($good, [byte[]](1, 2, 3))
         try {
             $expected = (Get-FileHash -LiteralPath $good -Algorithm SHA256).Hash
-            Mock Invoke-7zExtractSingle { if ($EntryName -eq 'a.msi') { $global:HashFile } else { $null } }
+            Mock Expand-PayloadEntry { if ($EntryName -eq 'a.msi') { $global:HashFile } else { $null } }
             $global:HashFile = $good
             Invoke-PayloadHash -Entries $script:Entries
             $script:Pasted | Should -Be ('{0}  a.msi' -f $expected)
@@ -680,7 +696,8 @@ Describe 'Context menu actions on the payload' {
     }
 
     It 'copies no hash when every extraction failed' {
-        Mock Invoke-7zExtractSingle { $null }
+        Mock Resolve-SevenZipPath { 'C:\7z\7z.exe' }
+        Mock Expand-PayloadEntry { $null }
         Invoke-PayloadHash -Entries $script:Entries
         Should -Invoke Set-Clipboard -Times 0 -Exactly
     }
@@ -805,4 +822,81 @@ Describe 'Start-up re-launch under STA' {
         $line | Should -BeLike '*-StartupFile "C:\Users\Jane Doe\Setup Files\product.msi"'
     }
 }
+}
+
+Describe 'Cancel of a 7-Zip extraction (Q-143)' {
+    BeforeEach {
+        Reset-ShellFakes
+        $script:LastFileInfo = [pscustomobject]@{ FullPath = 'C:\Setup\product.exe'; SHA256 = 'ABCDEF0123456789ABCDEF'; FileName = 'product.exe' }
+        $script:AnalysisTempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ia-cancel-' + [guid]::NewGuid().ToString('N'))
+        $script:Target = Join-Path $script:AnalysisTempRoot '..\ia-user-target'
+        Mock Find-7ZipPath { 'C:\7z\7z.exe' }
+        Mock Set-Clipboard { }
+        Mock Start-Process { }
+        Mock Invoke-AnalysisPipeline { }
+    }
+    AfterEach { Remove-Item -LiteralPath $script:AnalysisTempRoot -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'treats only a folder under the temp root of the app as its own' {
+        Test-OwnedTempFolder -Path (Join-Path $script:AnalysisTempRoot 'inspect\ab') | Should -BeTrue
+        Test-OwnedTempFolder -Path ($script:AnalysisTempRoot + '-other') | Should -BeFalse
+        Test-OwnedTempFolder -Path (Join-Path $script:AnalysisTempRoot '..\elsewhere') | Should -BeFalse
+    }
+
+    It 'says what a cancelled extraction to a folder of the user left, and no success' {
+        Mock Expand-InstallerEntries { $State['SevenZipStopped'] = $true; -1 }
+        Invoke-FileBrowserExtract -Names @('a.txt') -Target 'D:\Out' -What 'Selected'
+        Get-Log | Should -BeLike '*Extract Selected cancelled. 7-Zip was stopped. New or changed files in D:\Out: 0.*No file was removed from the folder.*'
+        Get-Log | Should -Not -BeLike '*7z exit code*'
+        $script:txtStatus.Text | Should -Be 'Extract Selected cancelled. The extraction is incomplete.'
+    }
+
+    It 'says that a cancelled payload extraction is not complete' {
+        Mock Expand-InstallerPayload { $State['SevenZipStopped'] = $true; $null }
+        Invoke-PayloadExtractAll -Target 'D:\Out'
+        Get-Log | Should -BeLike '*Extract Payload cancelled. 7-Zip was stopped.*'
+        Get-Log | Should -Not -BeLike '*complete.*Extract Payload: complete*'
+        Get-Log | Should -Not -BeLike '*Extract Payload failed*'
+    }
+
+    It 'starts no further entry after Cancel and does not report a failed extraction' {
+        $script:CancelWork = $true
+        Mock Expand-PayloadEntry { 'D:\x\a.msi' }
+        Invoke-AnalyzeSelectedEmbedded -Entry ([pscustomobject]@{ Name = 'x.msi'; IsAnalyzable = $true })
+        Should -Invoke Expand-PayloadEntry -Times 0 -Exactly
+        Get-Log | Should -BeLike '*Extraction cancelled for x.msi. 7-Zip was stopped.*'
+        Get-Log | Should -Not -BeLike '*extraction failed*'
+        Should -Invoke Invoke-AnalysisPipeline -Times 0 -Exactly
+    }
+
+    It 'does not change the clipboard when Cancel stopped a hash' {
+        Mock Expand-PayloadEntry { $State['SevenZipStopped'] = $true; $null }
+        Invoke-PayloadHash -Entries @([pscustomobject]@{ Name = 'a.msi' }, [pscustomobject]@{ Name = 'b.msi' })
+        Should -Invoke Expand-PayloadEntry -Times 1 -Exactly
+        Should -Invoke Set-Clipboard -Times 0 -Exactly
+        Get-Log | Should -BeLike '*Hash cancelled. Hashed: 0 of 2 entries.*'
+    }
+}
+
+Describe '7-Zip never runs on the window thread (Q-143)' {
+    It 'calls each extraction function only in the work of the dialog' {
+        $calls = @($script:Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -in 'Expand-PayloadEntry', 'Expand-InstallerPayload', 'Expand-InstallerEntries' }, $true))
+        $calls.Count | Should -BeGreaterThan 0
+        $outside = @(foreach ($call in $calls) {
+                $background = $false
+                for ($p = $call.Parent; $p; $p = $p.Parent) {
+                    if ($p -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) { continue }
+                    $q = $p.Parent
+                    if ($q -is [System.Management.Automation.Language.CommandAst] -and $q.GetCommandName() -eq 'Invoke-SevenZipWork') { $background = $true }
+                    if ($q -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and $q.Member.Extent.Text -eq 'AddScript') { $background = $true }
+                }
+                if (-not $background) { '{0} (line {1})' -f $call.GetCommandName(), $call.Extent.StartLineNumber }
+            })
+        $outside | Should -BeNullOrEmpty
+    }
+
+    It 'keeps the window open while an extraction runs' {
+        $closing = [regex]::Match((Get-Content -LiteralPath $script:ShellPath -Raw), '(?s)\$window\.Add_Closing\(\{.*?\r?\n\}\)').Value
+        $closing | Should -Match 'if \(Test-SuiteUiWorkActive\) \{ \$e\.Cancel = \$true; return \}'
+    }
 }

@@ -308,14 +308,14 @@
                          Controls:TextBoxHelper.Watermark="C:\path\to\installer.exe or .msi or package  (press Enter to analyze)" ToolTip="Enter the path of an installer, then press Enter to analyze it.">
                     <TextBox.ContextMenu>
                         <ContextMenu x:Name="ctxPath">
-                            <MenuItem Header="Cut"        Command="ApplicationCommands.Cut"/>
-                            <MenuItem Header="Copy"       Command="ApplicationCommands.Copy"/>
-                            <MenuItem Header="Paste"      Command="ApplicationCommands.Paste"/>
-                            <MenuItem Header="Select All" Command="ApplicationCommands.SelectAll"/>
+                            <MenuItem ToolTip="Cut the selected text to the clipboard." Header="Cut"        Command="ApplicationCommands.Cut"/>
+                            <MenuItem ToolTip="Copy the selected text to the clipboard." Header="Copy"       Command="ApplicationCommands.Copy"/>
+                            <MenuItem ToolTip="Paste the clipboard text into the path box." Header="Paste"      Command="ApplicationCommands.Paste"/>
+                            <MenuItem ToolTip="Select the whole text of the path box." Header="Select All" Command="ApplicationCommands.SelectAll"/>
                             <Separator/>
-                            <MenuItem x:Name="ctxPathCopyPath"      Header="Copy Path"/>
-                            <MenuItem x:Name="ctxPathOpenFolder"    Header="Open Enclosing Folder"/>
-                            <MenuItem x:Name="ctxPathReanalyze"     Header="Re-Analyze"/>
+                            <MenuItem x:Name="ctxPathCopyPath" ToolTip="Copy the path in the path box to the clipboard."      Header="Copy Path"/>
+                            <MenuItem x:Name="ctxPathOpenFolder" ToolTip="Open File Explorer at the file in the path box."    Header="Open Enclosing Folder"/>
+                            <MenuItem x:Name="ctxPathReanalyze" ToolTip="Analyze the file in the path box again."     Header="Re-Analyze"/>
                         </ContextMenu>
                     </TextBox.ContextMenu>
                 </TextBox>
@@ -374,12 +374,12 @@
                           CellStyle="{StaticResource GridCellStyle}">
                     <DataGrid.ContextMenu>
                         <ContextMenu x:Name="ctxPayload">
-                            <MenuItem x:Name="ctxPayloadExtractTemp" Header="Extract to Temp Folder"/>
+                            <MenuItem x:Name="ctxPayloadExtractTemp" ToolTip="Extract the selected entries to the temp folder of this app and open the folder." Header="Extract to Temp Folder"/>
                             <Separator/>
-                            <MenuItem x:Name="ctxPayloadCopyName"    Header="Copy Name"/>
-                            <MenuItem x:Name="ctxPayloadCopyPath"    Header="Copy Full Path"/>
+                            <MenuItem x:Name="ctxPayloadCopyName" ToolTip="Copy the names of the selected entries to the clipboard."    Header="Copy Name"/>
+                            <MenuItem x:Name="ctxPayloadCopyPath" ToolTip="Copy the paths that the selected entries have in the installer to the clipboard."    Header="Copy Full Path"/>
                             <Separator/>
-                            <MenuItem x:Name="ctxPayloadHash"        Header="Hash This Entry (SHA-256)"/>
+                            <MenuItem x:Name="ctxPayloadHash" ToolTip="Extract the selected entries to a temp folder and copy their SHA-256 hashes to the clipboard."        Header="Hash This Entry (SHA-256)"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
@@ -422,15 +422,15 @@
                               CellStyle="{StaticResource GridCellStyle}">
                         <DataGrid.ContextMenu>
                             <ContextMenu x:Name="ctxEmbedded">
-                                <MenuItem x:Name="ctxEmbAnalyze"      Header="Analyze Selected"/>
-                                <MenuItem x:Name="ctxEmbOpenNew"      Header="Open in New Window"/>
+                                <MenuItem x:Name="ctxEmbAnalyze" ToolTip="Extract the selected inner installer and analyze it in this window."      Header="Analyze Selected"/>
+                                <MenuItem x:Name="ctxEmbOpenNew" ToolTip="Extract the selected inner installer and open it in a second window of this app."      Header="Open in New Window"/>
                                 <Separator/>
-                                <MenuItem x:Name="ctxEmbExtractTemp"  Header="Extract to Temp Folder"/>
+                                <MenuItem x:Name="ctxEmbExtractTemp" ToolTip="Extract the selected inner installers to the temp folder of this app and open the folder."  Header="Extract to Temp Folder"/>
                                 <Separator/>
-                                <MenuItem x:Name="ctxEmbCopyName"     Header="Copy Name"/>
-                                <MenuItem x:Name="ctxEmbCopyPath"     Header="Copy Full Path"/>
+                                <MenuItem x:Name="ctxEmbCopyName" ToolTip="Copy the names of the selected inner installers to the clipboard."     Header="Copy Name"/>
+                                <MenuItem x:Name="ctxEmbCopyPath" ToolTip="Copy the paths that the selected inner installers have in the installer to the clipboard."     Header="Copy Full Path"/>
                                 <Separator/>
-                                <MenuItem x:Name="ctxEmbHash"         Header="Hash This Entry (SHA-256)"/>
+                                <MenuItem x:Name="ctxEmbHash" ToolTip="Extract the selected inner installers to a temp folder and copy their SHA-256 hashes to the clipboard."         Header="Hash This Entry (SHA-256)"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -509,15 +509,15 @@
                                   CellStyle="{StaticResource GridCellStyle}">
                             <DataGrid.ContextMenu>
                                 <ContextMenu x:Name="ctxFiles">
-                                    <MenuItem x:Name="ctxFilesOpen"        Header="Open Folder"/>
+                                    <MenuItem x:Name="ctxFilesOpen" ToolTip="Show the content of the selected folder."        Header="Open Folder"/>
                                     <Separator/>
-                                    <MenuItem x:Name="ctxFilesExtractTo"   Header="Extract to Folder..."/>
-                                    <MenuItem x:Name="ctxFilesExtractTemp" Header="Extract to Temp Folder"/>
+                                    <MenuItem x:Name="ctxFilesExtractTo" ToolTip="Select a folder and extract the selected rows into it."   Header="Extract to Folder..."/>
+                                    <MenuItem x:Name="ctxFilesExtractTemp" ToolTip="Extract the selected rows to the temp folder of this app and open the folder." Header="Extract to Temp Folder"/>
                                     <Separator/>
-                                    <MenuItem x:Name="ctxFilesCopyName"    Header="Copy Name"/>
-                                    <MenuItem x:Name="ctxFilesCopyPath"    Header="Copy Full Path"/>
+                                    <MenuItem x:Name="ctxFilesCopyName" ToolTip="Copy the names of the selected rows to the clipboard."    Header="Copy Name"/>
+                                    <MenuItem x:Name="ctxFilesCopyPath" ToolTip="Copy the paths of the selected rows to the clipboard."    Header="Copy Full Path"/>
                                     <Separator/>
-                                    <MenuItem x:Name="ctxFilesHash"        Header="Hash This Entry (SHA-256)"/>
+                                    <MenuItem x:Name="ctxFilesHash" ToolTip="Extract the selected files to a temp folder and copy their SHA-256 hashes to the clipboard."        Header="Hash This Entry (SHA-256)"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
@@ -563,9 +563,9 @@
                               CellStyle="{StaticResource GridCellStyle}">
                         <DataGrid.ContextMenu>
                             <ContextMenu x:Name="ctxRegistry">
-                                <MenuItem x:Name="ctxRegistryCopyKey"   Header="Copy Key Path"/>
-                                <MenuItem x:Name="ctxRegistryCopyValue" Header="Copy Value"/>
-                                <MenuItem x:Name="ctxRegistryCopyRows"  Header="Copy Selected Rows"/>
+                                <MenuItem x:Name="ctxRegistryCopyKey" ToolTip="Copy the key paths of the selected rows to the clipboard."   Header="Copy Key Path"/>
+                                <MenuItem x:Name="ctxRegistryCopyValue" ToolTip="Copy the values of the selected rows to the clipboard." Header="Copy Value"/>
+                                <MenuItem x:Name="ctxRegistryCopyRows" ToolTip="Copy the selected rows to the clipboard."  Header="Copy Selected Rows"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>

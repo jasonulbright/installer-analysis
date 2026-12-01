@@ -386,3 +386,92 @@ Describe 'Export-AnalysisHtml' {
         { Export-AnalysisHtml -DataTable $script:HtmlTable -OutputPath (Join-Path $blocker 'report.html') } | Should -Throw
     }
 }
+
+Describe 'Cancel stops only the 7-Zip process of the call (Q-143)' {
+    BeforeAll {
+        # A real program that runs for a long time stands in for 7-Zip.
+        $script:Slow = Join-Path $env:SystemRoot 'System32\PING.EXE'
+    }
+
+    It 'stops the process that it started and leaves another process of the same program' {
+        $other = Start-Process -FilePath $script:Slow -ArgumentList @('-n', '120', '127.0.0.1') -WindowStyle Hidden -PassThru
+        $state = [hashtable]::Synchronized(@{ Cancel = $false })
+        $later = [powershell]::Create()
+        try {
+            [void]$later.AddScript({ param($s) Start-Sleep -Milliseconds 1500; $s['Cancel'] = $true }).AddArgument($state)
+            $wait = $later.BeginInvoke()
+            $before = @(Get-Process -Name PING -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            $null = InModuleScope InstallerAnalysisCommon -Parameters @{ Exe = $script:Slow; State = $state } {
+                param($Exe, $State)
+                Invoke-SevenZipProcess -SevenZipPath $Exe -ArgumentList @('-n', '120', '127.0.0.1') -State $State
+            }
+            $clock.Stop()
+            [void]$later.EndInvoke($wait)
+            $state['SevenZipStopped'] | Should -BeTrue
+            $clock.Elapsed.TotalSeconds | Should -BeLessThan 60
+            $other.HasExited | Should -BeFalse
+            @(Get-Process -Name PING -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id }).Count | Should -Be 0
+        }
+        finally {
+            $later.Dispose()
+            if (-not $other.HasExited) { $other.Kill() }
+        }
+    }
+
+    It 'starts no process when Cancel came first' {
+        $state = @{ Cancel = $true }
+        Mock Start-Process -ModuleName InstallerAnalysisCommon { throw 'no process may start' }
+        InModuleScope InstallerAnalysisCommon -Parameters @{ State = $state } {
+            param($State)
+            Invoke-SevenZipProcess -SevenZipPath 'x.exe' -ArgumentList @('x') -State $State | Should -Be -1
+        }
+        $state['SevenZipStopped'] | Should -BeTrue
+    }
+
+    It 'returns the exit code when nobody cancels' {
+        $fake = New-FakeSevenZip -Directory (Join-Path $script:Work 'tool-state')
+        Set-FakeSevenZipBehavior @{ FAKE7Z_EXIT = 2 }
+        try {
+            $state = @{}
+            InModuleScope InstallerAnalysisCommon -Parameters @{ Exe = $fake; State = $state } {
+                param($Exe, $State)
+                Invoke-SevenZipProcess -SevenZipPath $Exe -ArgumentList @('x') -State $State | Should -Be 2
+            }
+            $state['SevenZipStopped'] | Should -BeNullOrEmpty
+        }
+        finally { Set-FakeSevenZipBehavior }
+    }
+
+    It 'removes the partial files of a cancelled entry from a temp folder, and keeps them in a folder of the user' -ForEach @(
+        @{ Remove = $true; Left = @('old.txt') }, @{ Remove = $false; Left = @('inner.msi', 'old.txt') }
+    ) {
+        $out = Join-Path $script:Work ('cancel ' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $out -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $out 'old.txt') -Value 'earlier'
+        Mock Invoke-SevenZipProcess -ModuleName InstallerAnalysisCommon {
+            Set-Content -LiteralPath (Join-Path $global:IaCancelOut 'inner.msi') -Value 'partial'
+            $State['SevenZipStopped'] = $true
+            -1
+        }
+        $global:IaCancelOut = $out
+        try {
+            Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'inner.msi' -OutputDir $out -State @{} -RemoveOnCancel:$Remove | Should -BeNullOrEmpty
+            @(Get-ChildItem -LiteralPath $out | ForEach-Object { $_.Name } | Sort-Object) | Should -Be $Left
+        }
+        finally { Remove-Variable -Name IaCancelOut -Scope Global -ErrorAction SilentlyContinue }
+    }
+
+    It 'counts and removes the new and changed files of a cancelled folder extraction' {
+        $out = Join-Path $script:Work ('folder ' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $out 'sub') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $out 'keep.txt') -Value 'same'
+        Set-Content -LiteralPath (Join-Path $out 'changed.txt') -Value 'before'
+        $before = Get-FolderFileSet -Path $out
+        Set-Content -LiteralPath (Join-Path $out 'changed.txt') -Value 'after the cancel'
+        Set-Content -LiteralPath (Join-Path $out 'sub\new.txt') -Value 'new'
+        Complete-CancelledFolder -Path $out -Before $before | Should -Be 2
+        Complete-CancelledFolder -Path $out -Before $before -Remove | Should -Be 2
+        @(Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object { $_.Name }) | Should -Be 'keep.txt'
+    }
+}

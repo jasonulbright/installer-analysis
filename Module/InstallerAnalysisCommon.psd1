@@ -61,6 +61,8 @@
         'Expand-PayloadEntry'
         'Expand-InstallerPayload'
         'Expand-InstallerEntries'
+        'Get-FolderFileSet'
+        'Complete-CancelledFolder'
         'Get-InstallerRegistrySettings'
         'Get-MsiRegistrySettings'
         'Get-NsisRegistrySettings'

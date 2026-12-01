@@ -99,3 +99,12 @@ Describe 'Tooltips of the controls that the script builds in code and of the dia
         @($all | Where-Object { $_ -cmatch '\b(MECM|MCM)\b' -or $_ -match '[^\x09\x0A\x0D\x20-\x7E]' }) | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Tooltips of the context menus' {
+    It 'gives each MenuItem of MainWindow.xaml a complete ToolTip' {
+        [xml]$x = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'MainWindow.xaml') -Raw
+        $items = @($x.SelectNodes('//*') | Where-Object { $_.LocalName -eq 'MenuItem' })
+        $items.Count | Should -BeGreaterThan 0
+        @($items | Where-Object { $_.GetAttribute('ToolTip') -notmatch '^[\x20-\x7E]+[.]$' -or $_.GetAttribute('ToolTip').Length -gt 200 } | ForEach-Object { $_.GetAttribute('Header') }) | Should -BeNullOrEmpty
+    }
+}

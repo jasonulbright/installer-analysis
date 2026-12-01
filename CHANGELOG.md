@@ -5,6 +5,11 @@
 ### Added
 
 - Tooltips for the Options path and log controls and the folder path buttons.
+- Tooltips for the context menu items.
+
+### Changed
+
+- Run every 7-Zip extraction in the background behind a progress dialog with Cancel. Cancel stops the 7-Zip process of that extraction. For your folder, the log gives the number of new or changed files and says that the extraction is incomplete. From a temp folder of the app, the partial files are removed. The window does not close during an extraction.
 
 ## [2026.11.22.0033] - 2026-11-22
 
