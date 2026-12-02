@@ -5263,6 +5263,71 @@ function Get-EmbeddedInstallers {
     return ,@($sorted)
 }
 
+function Get-FolderFileSet {
+    # The files of a folder tree with their write time and length, to tell later which files an extraction wrote.
+    param([Parameter(Mandatory)][string]$Path)
+    $set = @{}
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $set }
+    foreach ($f in @(Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue)) { $set[$f.FullName] = '{0}|{1}' -f $f.LastWriteTimeUtc.Ticks, $f.Length }
+    return $set
+}
+
+function Complete-CancelledFolder {
+    # Returns Touched (the number of files that a cancelled extraction made or changed) and Remaining (the number of
+    # those files that are still there). With -Remove (a temp folder of this app only) it also removes them: a partial
+    # file must not be read later as a complete one. A file that stays (locked) is counted in Remaining.
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Before, [switch]$Remove)
+    $after = Get-FolderFileSet -Path $Path
+    $touched = @($after.Keys | Where-Object { -not $Before.ContainsKey($_) -or $Before[$_] -ne $after[$_] })
+    $remaining = 0
+    if ($Remove) {
+        foreach ($file in $touched) {
+            Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $file) { $remaining++; Write-Log ('The partial file could not be removed: {0}' -f $file) -Level WARN }
+        }
+    }
+    return [pscustomobject]@{ Touched = $touched.Count; Remaining = $remaining }
+}
+
+function script:Invoke-SevenZipProcess {
+    # Runs one 7-Zip process and returns its exit code. State is the state of the work dialog: when Cancel is set, the
+    # process that this call started is stopped through its own process object (7-Zip starts no further process), and
+    # State['SevenZipStopped'] is set. When Cancel came before the launch, no process starts: State['SevenZipSkipped'] is
+    # set as well (and the result is -1, not an exit code). Without State the call waits for the process, as before.
+    param(
+        [Parameter(Mandatory)][string]$SevenZipPath,
+        [Parameter(Mandatory)][string[]]$ArgumentList,
+        $State
+    )
+    if (-not $State) {
+        $proc = Start-Process -FilePath $SevenZipPath -ArgumentList $ArgumentList -Wait -NoNewWindow -PassThru
+        if ($null -eq $proc) { return -1 }
+        return $proc.ExitCode
+    }
+    $State['SevenZipSkipped'] = $false
+    if ($State['Cancel']) {
+        $State['SevenZipSkipped'] = $true
+        $State['SevenZipStopped'] = $true
+        return -1
+    }
+    $proc = Start-Process -FilePath $SevenZipPath -ArgumentList $ArgumentList -NoNewWindow -PassThru
+    if ($null -eq $proc) { return -1 }
+    # Windows PowerShell reads the exit code only when the handle was taken while the process ran.
+    $null = $proc.Handle
+    while (-not $proc.WaitForExit(200)) {
+        if (-not $State['Cancel']) { continue }
+        try {
+            $proc.Kill()
+            $State['SevenZipStopped'] = $true
+            Write-Log 'Cancel: the 7-Zip process of this extraction was stopped' -Level WARN
+        }
+        catch { Write-Log ('Cancel: the 7-Zip process could not be stopped: {0}' -f $_.Exception.Message) -Level WARN }
+        break
+    }
+    $proc.WaitForExit()
+    return $proc.ExitCode
+}
+
 function Expand-PayloadEntry {
     <#
     .SYNOPSIS
@@ -5277,7 +5342,11 @@ function Expand-PayloadEntry {
         [Parameter(Mandatory)][string]$SevenZipPath,
         [Parameter(Mandatory)][string]$ArchivePath,
         [Parameter(Mandatory)][string]$EntryName,
-        [Parameter(Mandatory)][string]$OutputDir
+        [Parameter(Mandatory)][string]$OutputDir,
+        # The state of the work dialog: Cancel stops the 7-Zip process of this call.
+        $State,
+        # OutputDir is a temp folder of this app: after Cancel, the files of this call are removed.
+        [switch]$RemoveOnCancel
     )
 
     if (-not (Test-Path -LiteralPath $SevenZipPath)) {
@@ -5309,9 +5378,22 @@ function Expand-PayloadEntry {
         '-y',
         '-r'
     )
-    $proc = Start-Process -FilePath $SevenZipPath -ArgumentList $arglist -Wait -NoNewWindow -PassThru
-    if ($null -eq $proc -or $proc.ExitCode -ne 0) {
-        $code = if ($proc) { $proc.ExitCode } else { 'no proc' }
+    $code = Invoke-SevenZipProcess -SevenZipPath $SevenZipPath -ArgumentList $arglist -State $State
+    if ($State -and $State['SevenZipStopped']) {
+        # A launch that Cancel skipped wrote nothing: a file of an earlier run in the folder is not touched.
+        if ($RemoveOnCancel -and -not $State['SevenZipSkipped']) {
+            # A partial file must not be read later as a complete one.
+            $partial = Join-Path $OutputDir ([System.IO.Path]::GetFileName($EntryName.Trim('<', '>')))
+            foreach ($f in @(Get-ChildItem -LiteralPath $OutputDir -File -ErrorAction SilentlyContinue)) {
+                if ($f.FullName -ieq $partial -or -not $existingBefore.ContainsKey($f.FullName)) {
+                    Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+                    if (Test-Path -LiteralPath $f.FullName) { Write-Log ('The partial file could not be removed: {0}' -f $f.FullName) -Level WARN }
+                }
+            }
+        }
+        return $null
+    }
+    if ($code -ne 0) {
         Write-Log ("7z exit code {0} extracting '{1}' from '{2}'" -f $code, $EntryName, $ArchivePath) -Level WARN
         return $null
     }
@@ -5342,7 +5424,9 @@ function Expand-InstallerPayload {
     param(
         [Parameter(Mandatory)][string]$Path,
         [string]$OutputPath,
-        [string]$SevenZipPath
+        [string]$SevenZipPath,
+        # The state of the work dialog: Cancel stops the 7-Zip process of this call.
+        $State
     )
 
     if (-not $SevenZipPath) { $SevenZipPath = Find-7ZipPath }
@@ -5362,17 +5446,20 @@ function Expand-InstallerPayload {
 
     Write-Log "Extracting to: $OutputPath"
 
-    $proc = Start-Process -FilePath $SevenZipPath -ArgumentList @('x', "`"$Path`"", "-o`"$OutputPath`"", '-y') `
-        -Wait -NoNewWindow -PassThru
+    $code = Invoke-SevenZipProcess -SevenZipPath $SevenZipPath -ArgumentList @('x', "`"$Path`"", "-o`"$OutputPath`"", '-y') -State $State
+    if ($State -and $State['SevenZipStopped']) {
+        Write-Log "Extraction cancelled; the files in $OutputPath are incomplete" -Level WARN
+        return $null
+    }
 
     # 7-Zip exit codes: 0 success, 1 warning (some files skipped), 2 and above
     # are errors. An error must not look like a finished extraction.
-    if ($proc.ExitCode -eq 0) {
+    if ($code -eq 0) {
         Write-Log "Extraction complete"
-    } elseif ($proc.ExitCode -eq 1) {
+    } elseif ($code -eq 1) {
         Write-Log "7z.exe finished with warnings (exit code 1); some entries may be missing in $OutputPath" -Level WARN
     } else {
-        Write-Log "7z.exe failed with exit code $($proc.ExitCode); extraction to $OutputPath is incomplete" -Level WARN
+        Write-Log "7z.exe failed with exit code $code; extraction to $OutputPath is incomplete" -Level WARN
         return $null
     }
 
@@ -5451,7 +5538,9 @@ function Expand-InstallerEntries {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string[]]$EntryName,
         [Parameter(Mandatory)][string]$OutputPath,
-        [string]$SevenZipPath
+        [string]$SevenZipPath,
+        # The state of the work dialog: Cancel stops the 7-Zip process of this call.
+        $State
     )
 
     if (-not $SevenZipPath) { $SevenZipPath = Find-7ZipPath }
@@ -5464,9 +5553,9 @@ function Expand-InstallerEntries {
         $names = @($EntryName | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim('<', '>') } | Select-Object -Unique)
         [System.IO.File]::WriteAllLines($listFile, [string[]]$names, (New-Object System.Text.UTF8Encoding($false)))
         $arglist = @('x', "`"$Path`"", "-o`"$OutputPath`"", "`"-i@$listFile`"", '-scsUTF-8', '-y')
-        $proc = Start-Process -FilePath $SevenZipPath -ArgumentList $arglist -Wait -NoNewWindow -PassThru
-        $code = if ($proc) { $proc.ExitCode } else { -1 }
-        Write-Log ("7z exit code {0} extracting {1} entries from '{2}' to '{3}'" -f $code, $names.Count, $Path, $OutputPath)
+        $code = Invoke-SevenZipProcess -SevenZipPath $SevenZipPath -ArgumentList $arglist -State $State
+        if ($State -and $State['SevenZipSkipped']) { Write-Log ("7-Zip was not started for {0} entries from '{1}': Cancel came first" -f $names.Count, $Path) }
+        else { Write-Log ("7z exit code {0} extracting {1} entries from '{2}' to '{3}'" -f $code, $names.Count, $Path, $OutputPath) }
         return $code
     }
     finally {

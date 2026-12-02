@@ -718,24 +718,34 @@ function Invoke-FileBrowserExtract {
     if (-not $sevenZip -or -not (Test-Path -LiteralPath $sevenZip)) { $sevenZip = Find-7ZipPath }
     if (-not $sevenZip) { Add-LogLine ('Extract {0}: 7z.exe not found.' -f $What); return }
 
-    $txtProgressTitle.Text = 'Extracting Files...'
-    $txtProgressStep.Text  = ('{0} entr{1} -> {2}' -f $Names.Count, $(if ($Names.Count -eq 1) { 'y' } else { 'ies' }), $Target)
-    $progressOverlay.Visibility = [System.Windows.Visibility]::Visible
-    $window.Dispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
-    try {
-        $code = Expand-InstallerEntries -Path $script:LastFileInfo.FullPath -EntryName $Names -OutputPath $Target -SevenZipPath $sevenZip
-        if ($code -eq 0) {
-            Add-LogLine ('Extract {0}: {1} entries -> {2}' -f $What, $Names.Count, $Target)
-            Set-StatusText ('Extracted {0} entries to {1}' -f $Names.Count, $Target)
-        } else {
-            Add-LogLine ('Extract {0}: 7z exit code {1} ({2} entries -> {3}); see the 7-Zip output above.' -f $What, $code, $Names.Count, $Target)
-            Set-StatusText ('Extraction finished with 7z exit code {0}.' -f $code)
+    $owned = Test-OwnedTempFolder -Path $Target
+    $work = Invoke-SevenZipWork -Title 'Extracting Files' -Message ('Extracting {0} entr{1} to {2}. Cancel stops 7-Zip.' -f $Names.Count, $(if ($Names.Count -eq 1) { 'y' } else { 'ies' }), $Target) `
+        -ArgumentList $script:LastFileInfo.FullPath, ([string[]]$Names), $Target, $sevenZip, $owned -ScriptBlock {
+            param($State, $Archive, $EntryNames, $Folder, $SevenZip, $Owned)
+            $before = Get-FolderFileSet -Path $Folder
+            $State['Result'] = Expand-InstallerEntries -Path $Archive -EntryName $EntryNames -OutputPath $Folder -SevenZipPath $SevenZip -State $State
+            if ($State['SevenZipStopped']) { $cleanup = Complete-CancelledFolder -Path $Folder -Before $before -Remove:$Owned; $State['NewFiles'] = $cleanup.Touched; $State['RemainingFiles'] = $cleanup.Remaining }
         }
-    } catch {
-        Write-Log ('Extract {0} failed: {1}' -f $What, $_.Exception.Message) -Level ERROR -Quiet
+    if ($work.State['SevenZipStopped']) {
+        Write-ExtractCancel -What ('Extract {0}' -f $What) -Target $Target -NewFileCount ([int]$work.State['NewFiles']) -RemainingCount ([int]$work.State['RemainingFiles']) -Removed:$owned
+        return
+    }
+    if ($work.State['Cancelled']) {
+        Write-ExtractCancel -What ('Extract {0}' -f $What) -Target $Target -NotStarted
+        return
+    }
+    if ($work.Error) {
+        Write-Log ('Extract {0} failed: {1}' -f $What, $work.Error) -Level ERROR -Quiet
         Add-LogLine ('Extract {0} failed. The log file has the details.' -f $What)
-    } finally {
-        $progressOverlay.Visibility = [System.Windows.Visibility]::Collapsed
+        return
+    }
+    $code = $work.Result
+    if ($code -eq 0) {
+        Add-LogLine ('Extract {0}: {1} entries -> {2}' -f $What, $Names.Count, $Target)
+        Set-StatusText ('Extracted {0} entries to {1}' -f $Names.Count, $Target)
+    } else {
+        Add-LogLine ('Extract {0}: 7z exit code {1} ({2} entries -> {3}); see the 7-Zip output above.' -f $What, $code, $Names.Count, $Target)
+        Set-StatusText ('Extraction finished with 7z exit code {0}.' -f $code)
     }
 }
 
@@ -837,26 +847,112 @@ function Resolve-SevenZipPath {
     return $sz
 }
 
-function Invoke-7zExtractSingle {
+function Invoke-SevenZipWork {
+    # Runs one 7-Zip action in a background runspace behind the work dialog with Cancel. The window thread stays free.
+    param(
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][scriptblock]$ScriptBlock,
+        [object[]]$ArgumentList = @()
+    )
+    if (-not $script:SevenZipRunspace -or $script:SevenZipRunspace.RunspaceStateInfo.State -ne 'Opened') {
+        # A failed setup (the module cannot be imported) is a failed extraction, not an unhandled error of the window.
+        try { $script:SevenZipRunspace = New-SuiteBgRunspace -ModulePath (Join-Path $PSScriptRoot 'Module\InstallerAnalysisCommon.psd1') -LogPath $toolLogPath }
+        catch {
+            Write-Log ('The 7-Zip work could not be set up: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
+            return [pscustomobject]@{ Result = $null; Error = 'The 7-Zip work could not be set up.'; ErrorRecord = $null; CancelRequested = $false; Abandoned = $false; ConnectFailed = $false; State = @{} }
+        }
+    }
+    return Invoke-SuiteUiWork -Owner $window -Runspace $script:SevenZipRunspace -Title $Title -Message $Message -ScriptBlock $ScriptBlock -ArgumentList $ArgumentList
+}
+
+function Test-OwnedTempFolder {
+    # True for a folder under the temp root of this app. Only there does a cancelled extraction remove files.
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not $script:AnalysisTempRoot) { return $false }
+    $root = [System.IO.Path]::GetFullPath($script:AnalysisTempRoot).TrimEnd('\') + '\'
+    return [System.IO.Path]::GetFullPath($Path).StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Write-ExtractCancel {
+    # Says what a cancelled extraction left in the folder. -NotStarted: Cancel came before the extraction began.
+    param([Parameter(Mandatory)][string]$What, [Parameter(Mandatory)][string]$Target, [int]$NewFileCount, [int]$RemainingCount, [switch]$Removed, [switch]$NotStarted)
+    if ($NotStarted) {
+        Add-LogLine ('{0} cancelled before 7-Zip started. Nothing was extracted.' -f $What)
+        Set-StatusText ('{0} cancelled. Nothing was extracted.' -f $What)
+        return
+    }
+    if ($Removed -and $RemainingCount -gt 0) { Add-LogLine ('{0} cancelled. 7-Zip was stopped. {1} file(s) of this extraction could not be removed from the temp folder and can be partial. The log file has the names.' -f $What, $RemainingCount) }
+    elseif ($Removed) { Add-LogLine ('{0} cancelled. 7-Zip was stopped. The files of this extraction were removed from the temp folder.' -f $What) }
+    else { Add-LogLine ('{0} cancelled. 7-Zip was stopped. New or changed files in {1}: {2}. The extraction is incomplete and a file can be partial. No file was removed from the folder.' -f $What, $Target, $NewFileCount) }
+    Set-StatusText ('{0} cancelled. The extraction is incomplete.' -f $What)
+}
+
+function Invoke-7zExtractBatch {
     <#
-        UI-thread wrapper around Expand-PayloadEntry. Resolves 7-Zip via prefs
-        and logs to the in-app drawer; the actual quoted-arg + exit-code-check
-        extraction lives in the module so the bg runspace and the test suite
-        both reuse the same code path.
+        Extracts the entries one by one in one work dialog. Resolves 7-Zip by the preferences. Returns Rows (Name,
+        Path or $null, Hash) for the entries that ran, and Cancelled. Returns $null when 7-Zip is missing.
+        -Owned: OutputDir is a temp folder of this app, so a cancelled entry leaves no partial file.
     #>
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Wraps Expand-PayloadEntry; OutputDir is caller-owned temp.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Wraps Expand-PayloadEntry; the caller chose OutputDir.')]
     param(
         [Parameter(Mandatory)][string]$ArchivePath,
-        [Parameter(Mandatory)][string]$EntryName,
-        [Parameter(Mandatory)][string]$OutputDir
+        [Parameter(Mandatory)][string[]]$EntryName,
+        [Parameter(Mandatory)][string]$OutputDir,
+        [switch]$Owned,
+        [switch]$Hash
     )
     $sevenZip = Resolve-SevenZipPath
     if (-not $sevenZip) {
         Add-LogLine '7-Zip not found. Configure the path in Options > 7-Zip.'
         return $null
     }
-    $extracted = Expand-PayloadEntry -SevenZipPath $sevenZip `
-        -ArchivePath $ArchivePath -EntryName $EntryName -OutputDir $OutputDir
+    $work = Invoke-SevenZipWork -Title 'Extracting Files' -Message ('Extracting {0} entr{1}. Cancel stops 7-Zip.' -f $EntryName.Count, $(if ($EntryName.Count -eq 1) { 'y' } else { 'ies' })) `
+        -ArgumentList $sevenZip, $ArchivePath, $EntryName, $OutputDir, ([bool]$Owned), ([bool]$Hash) -ScriptBlock {
+            param($State, $SevenZip, $Archive, $Names, $Folder, $OwnedFolder, $WithHash)
+            $rows = New-Object System.Collections.ArrayList
+            $State['Result'] = $rows
+            $number = 0
+            foreach ($name in @($Names)) {
+                if ($State['Cancel']) { $State['SevenZipStopped'] = $true; break }
+                $number++
+                $State['Progress'] = ('Extracting entry {0} of {1}. Cancel stops 7-Zip.' -f $number, @($Names).Count)
+                $path = Expand-PayloadEntry -SevenZipPath $SevenZip -ArchivePath $Archive -EntryName $name -OutputDir $Folder -State $State -RemoveOnCancel:$OwnedFolder
+                if ($State['SevenZipStopped']) { break }
+                $sha = if ($WithHash -and $path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } else { '' }
+                [void]$rows.Add([pscustomobject]@{ Name = $name; Path = $path; Hash = $sha })
+            }
+        }
+    if ($work.Error) {
+        Write-Log ('Extraction failed: {0}' -f $work.Error) -Level ERROR -Quiet
+        Add-LogLine 'The extraction stopped with an error. The log file has the details.'
+    }
+    # Cancelled: 7-Zip was stopped (or the loop met Cancel between two entries), or Cancel came before the work began (NotStarted).
+    $notStarted = [bool]($work.State['Cancelled'] -and -not $work.State['SevenZipStopped'])
+    return [pscustomobject]@{ Rows = @($work.Result | Where-Object { $null -ne $_ }); Cancelled = [bool]($work.State['SevenZipStopped'] -or $notStarted); NotStarted = $notStarted }
+}
+
+function Invoke-7zExtractSingle {
+    <#
+        Extracts one entry in the work dialog and returns its path, or $null. $script:SevenZipCancelled is true after
+        a call that Cancel stopped.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Wraps Invoke-7zExtractBatch for a temp folder of this app.')]
+    param(
+        [Parameter(Mandatory)][string]$ArchivePath,
+        [Parameter(Mandatory)][string]$EntryName,
+        [Parameter(Mandatory)][string]$OutputDir
+    )
+    $script:SevenZipCancelled = $false
+    $batch = Invoke-7zExtractBatch -ArchivePath $ArchivePath -EntryName $EntryName -OutputDir $OutputDir -Owned:(Test-OwnedTempFolder -Path $OutputDir)
+    if (-not $batch) { return $null }
+    if ($batch.Cancelled) {
+        $script:SevenZipCancelled = $true
+        Add-LogLine ('Extraction cancelled for {0}. {1}' -f $EntryName, $(if ($batch.NotStarted) { 'It did not start.' } else { '7-Zip was stopped.' }))
+        Set-StatusText 'Extraction cancelled.'
+        return $null
+    }
+    $extracted = if ($batch.Rows.Count) { $batch.Rows[0].Path } else { $null }
     if (-not $extracted) {
         Add-LogLine ('Extract failed for {0} (see module log for 7z exit code).' -f $EntryName)
     }
@@ -911,6 +1007,7 @@ function Update-BreadcrumbBar {
 
         $btn = New-Object System.Windows.Controls.Button
         $btn.Content = $seg.Label
+        $btn.ToolTip = 'Go to this level of the extracted files.'
         $btn.SetResourceReference([System.Windows.Controls.Button]::StyleProperty, 'BreadcrumbButtonStyle')
         if ($seg.IsCurrent) {
             $btn.IsEnabled = $false
@@ -1038,6 +1135,8 @@ $script:BgPowerShell = $null
 $script:BgInvokeHandle = $null
 $script:AnalysisState  = $null
 $script:AnalysisTimer  = $null
+$script:SevenZipRunspace  = $null
+$script:SevenZipCancelled = $false
 
 function Initialize-BackgroundAnalyzer {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Lazy-init of the background analysis runspace; idempotent.')]
@@ -1425,6 +1524,7 @@ function New-PathPickerPanel {
     [void]$grid.ColumnDefinitions.Add($c2)
 
     $txt = New-Object System.Windows.Controls.TextBox
+    $txt.ToolTip = 'Enter the path, or select Browse to pick it.'
     $txt.Text = [string]$global:Prefs[$PrefKey]
     $txt.FontSize = 12
     $txt.FontFamily = New-Object System.Windows.Media.FontFamily('Cascadia Code, Consolas, Courier New')
@@ -1438,6 +1538,7 @@ function New-PathPickerPanel {
 
     $btn = New-Object System.Windows.Controls.Button
     $btn.Content = 'Browse...'
+    $btn.ToolTip = 'Pick the path in a file or folder dialog.'
     $btn.Margin = [System.Windows.Thickness]::new(8,0,0,0)
     $btn.SetResourceReference([System.Windows.Controls.Button]::StyleProperty, 'DialogButton')
     [System.Windows.Controls.Grid]::SetColumn($btn, 1)
@@ -1494,6 +1595,7 @@ function New-LoggingPanel {
 
     $btn = New-Object System.Windows.Controls.Button
     $btn.Content = 'Open Logs Folder'
+    $btn.ToolTip = 'Open the session log folder in File Explorer.'
     $btn.SetResourceReference([System.Windows.Controls.Button]::StyleProperty, 'DialogButton')
     # Factory-returned handler needs GetNewClosure to see the captured
     # $localLogDir path when the click fires.
@@ -2006,29 +2108,33 @@ function Invoke-PayloadExtractAll {
     Set-StatusText ('Extracting to {0}' -f $Target)
     Add-LogLine    ('Extract Payload: -> {0}' -f $Target)
 
-    # Show the progress overlay during the extract. 7z.exe on a 300MB
-    # installer can run for minutes; without the overlay the shell looks
-    # frozen. Same spinner used by Invoke-AnalysisPipeline.
-    $txtProgressTitle.Text = 'Extracting Payload...'
-    $txtProgressStep.Text  = ('Running 7z.exe x "{0}" -o"{1}"' -f [System.IO.Path]::GetFileName($script:LastFileInfo.FullPath), $Target)
-    $progressOverlay.Visibility = [System.Windows.Visibility]::Visible
-    $window.Dispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
-
-    try {
-        $extractedTo = Expand-InstallerPayload -Path $script:LastFileInfo.FullPath -OutputPath $Target -SevenZipPath $sevenZip
-        if ($extractedTo) {
-            Add-LogLine    'Extract Payload: complete.'
-            Set-StatusText ('Extracted: {0}' -f $Target)
-        } else {
-            Add-LogLine    'Extract Payload failed: 7-Zip reported an error. Some or all files were not extracted.'
-            Set-StatusText 'Extract failed: 7-Zip reported an error.'
+    $work = Invoke-SevenZipWork -Title 'Extracting Payload' -Message ('Running 7z.exe x "{0}" -o"{1}". Cancel stops 7-Zip.' -f [System.IO.Path]::GetFileName($script:LastFileInfo.FullPath), $Target) `
+        -ArgumentList $script:LastFileInfo.FullPath, $Target, $sevenZip -ScriptBlock {
+            param($State, $Archive, $Folder, $SevenZip)
+            $before = Get-FolderFileSet -Path $Folder
+            $State['Result'] = Expand-InstallerPayload -Path $Archive -OutputPath $Folder -SevenZipPath $SevenZip -State $State
+            if ($State['SevenZipStopped']) { $State['NewFiles'] = (Complete-CancelledFolder -Path $Folder -Before $before).Touched }
         }
-    } catch {
-        Write-Log ('Extract Payload failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
+    if ($work.State['SevenZipStopped']) {
+        Write-ExtractCancel -What 'Extract Payload' -Target $Target -NewFileCount ([int]$work.State['NewFiles'])
+        return
+    }
+    if ($work.State['Cancelled']) {
+        Write-ExtractCancel -What 'Extract Payload' -Target $Target -NotStarted
+        return
+    }
+    if ($work.Error) {
+        Write-Log ('Extract Payload failed: {0}' -f $work.Error) -Level ERROR -Quiet
         Add-LogLine 'Extract Payload failed. The log file has the details.'
         Set-StatusText 'Extract failed: 7-Zip could not be run.'
-    } finally {
-        $progressOverlay.Visibility = [System.Windows.Visibility]::Collapsed
+        return
+    }
+    if ($work.Result) {
+        Add-LogLine    'Extract Payload: complete.'
+        Set-StatusText ('Extracted: {0}' -f $Target)
+    } else {
+        Add-LogLine    'Extract Payload failed: 7-Zip reported an error. Some or all files were not extracted.'
+        Set-StatusText 'Extract failed: 7-Zip reported an error.'
     }
 }
 
@@ -2100,13 +2206,13 @@ function Invoke-PayloadExtractToTemp {
     }
 
     $dir = Get-InspectTempDir -Sha256 ([string]$script:LastFileInfo.SHA256)
-    $ok = 0
-    foreach ($e in $Entries) {
-        $extracted = Invoke-7zExtractSingle `
-            -ArchivePath $script:LastFileInfo.FullPath `
-            -EntryName   ([string]$e.Name) `
-            -OutputDir   $dir
-        if ($extracted) { $ok++ }
+    $batch = Invoke-7zExtractBatch -ArchivePath $script:LastFileInfo.FullPath -EntryName ([string[]]@($Entries | ForEach-Object { [string]$_.Name })) -OutputDir $dir -Owned
+    if (-not $batch) { return }
+    $ok = @($batch.Rows | Where-Object { $_.Path }).Count
+    if ($batch.Cancelled) {
+        Add-LogLine ('Extract to temp cancelled. {3} Complete: {0} of {1} entries in {2}. The other entries were not extracted.' -f $ok, $Entries.Count, $dir, $(if ($batch.NotStarted) { 'It did not start.' } else { '7-Zip was stopped.' }))
+        Set-StatusText ('Cancelled. Extracted {0} entries to inspect folder' -f $ok)
+        return
     }
     Add-LogLine ('Extracted {0}/{1} entries to {2}' -f $ok, $Entries.Count, $dir)
     Set-StatusText ('Extracted {0} entries to inspect folder' -f $ok)
@@ -2147,19 +2253,21 @@ function Invoke-PayloadHash {
     }
 
     $dir = Get-InspectTempDir -Sha256 ([string]$script:LastFileInfo.SHA256)
+    $batch = Invoke-7zExtractBatch -ArchivePath $script:LastFileInfo.FullPath -EntryName ([string[]]@($Entries | ForEach-Object { [string]$_.Name })) -OutputDir $dir -Owned -Hash
+    if (-not $batch) { return }
     $hashes = @()
-    foreach ($e in $Entries) {
-        $extracted = Invoke-7zExtractSingle `
-            -ArchivePath $script:LastFileInfo.FullPath `
-            -EntryName   ([string]$e.Name) `
-            -OutputDir   $dir
-        if (-not $extracted) {
-            Add-LogLine ('Hash: extraction failed for {0}' -f [string]$e.Name)
+    foreach ($row in $batch.Rows) {
+        if (-not $row.Path) {
+            Add-LogLine ('Hash: extraction failed for {0}' -f $row.Name)
             continue
         }
-        $h = (Get-FileHash -LiteralPath $extracted -Algorithm SHA256).Hash
-        $hashes += ('{0}  {1}' -f $h, [string]$e.Name)
-        Add-LogLine ('SHA256 {0}  {1}' -f $h, [string]$e.Name)
+        $hashes += ('{0}  {1}' -f $row.Hash, $row.Name)
+        Add-LogLine ('SHA256 {0}  {1}' -f $row.Hash, $row.Name)
+    }
+    if ($batch.Cancelled) {
+        Add-LogLine ('Hash cancelled. Hashed: {0} of {1} entries. The clipboard was not changed.' -f $hashes.Count, $Entries.Count)
+        Set-StatusText 'Hash cancelled.'
+        return
     }
     if ($hashes.Count -gt 0) {
         Set-Clipboard -Value ($hashes -join [Environment]::NewLine)
@@ -2190,6 +2298,7 @@ function Invoke-AnalyzeSelectedEmbedded {
         -ArchivePath $script:LastFileInfo.FullPath `
         -EntryName   ([string]$Entry.Name) `
         -OutputDir   $dir
+    if ($script:SevenZipCancelled) { return }
     if (-not $extracted) {
         Add-LogLine ('Analyze Selected: extraction failed for {0}' -f [string]$Entry.Name)
         Set-StatusText 'Analyze Selected: extraction failed.'
@@ -2215,6 +2324,7 @@ function Open-EmbeddedInNewWindow {
         -ArchivePath $script:LastFileInfo.FullPath `
         -EntryName   ([string]$Entry.Name) `
         -OutputDir   $dir
+    if ($script:SevenZipCancelled) { return }
     if (-not $extracted) {
         Add-LogLine ('Open in new window: extraction failed for {0}' -f [string]$Entry.Name)
         return
@@ -2256,13 +2366,15 @@ $btnExtractAllInner.Add_Click({
     $target = $fbd.SelectedPath
 
     $entries = @($script:LastEmbedded)
-    $ok = 0
-    foreach ($e in $entries) {
-        $extracted = Invoke-7zExtractSingle `
-            -ArchivePath $script:LastFileInfo.FullPath `
-            -EntryName   ([string]$e.Name) `
-            -OutputDir   $target
-        if ($extracted) { $ok++ }
+    $batch = Invoke-7zExtractBatch -ArchivePath $script:LastFileInfo.FullPath -EntryName ([string[]]@($entries | ForEach-Object { [string]$_.Name })) -OutputDir $target
+    if (-not $batch) { return }
+    $ok = @($batch.Rows | Where-Object { $_.Path }).Count
+    foreach ($row in @($batch.Rows | Where-Object { -not $_.Path })) { Add-LogLine ('Extract failed for {0} (see module log for 7z exit code).' -f $row.Name) }
+    if ($batch.Cancelled) {
+        if ($batch.NotStarted) { Add-LogLine 'Extract All Inner cancelled. It did not start. Nothing was extracted.' }
+        else { Add-LogLine ('Extract All Inner cancelled. 7-Zip was stopped. Complete: {0} of {1} entries in {2}. The next entry can be partial. No file was removed from the folder.' -f $ok, $entries.Count, $target) }
+        Set-StatusText 'Extract All Inner cancelled.'
+        return
     }
     Add-LogLine ('Extract All Inner: {0}/{1} entries extracted to {2}' -f $ok, $entries.Count, $target)
     Set-StatusText ('Extracted {0} inner installer(s).' -f $ok)
@@ -2515,10 +2627,15 @@ $window.Add_SourceInitialized({
     Restore-WindowState -Window $window -Path $script:WindowStatePath
 })
 $window.Add_Closing({
+    param($s, $e)
+    $null = $s
+    # An extraction in progress is stopped by Cancel of its dialog, not by the close of the window.
+    if (Test-SuiteUiWorkActive) { $e.Cancel = $true; return }
     Save-WindowState -Window $window -Path $script:WindowStatePath
     if ($script:AnalysisTimer)  { try { $script:AnalysisTimer.Stop() } catch { $null = $_ } }
     if ($script:BgPowerShell)   { try { [void]$script:BgPowerShell.Stop() } catch { $null = $_ }; try { $script:BgPowerShell.Dispose() } catch { $null = $_ } }
     if ($script:BgRunspace)     { try { $script:BgRunspace.Close() } catch { $null = $_ }; try { $script:BgRunspace.Dispose() } catch { $null = $_ } }
+    Close-SuiteBgRunspace -Runspace $script:SevenZipRunspace
     # Best-effort temp-folder cleanup on close (locked files swallowed).
     if ($script:AnalysisTempRoot -and (Test-Path -LiteralPath $script:AnalysisTempRoot)) {
         try { Remove-Item -LiteralPath $script:AnalysisTempRoot -Recurse -Force -ErrorAction Stop } catch { $null = $_ }

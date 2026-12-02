@@ -24,6 +24,13 @@ $script:AppConfig = @{
     # inside the STA runspace with $Owner set to the main window. The key is the name of the dialog function.
     DialogCalls    = @{
         'Show-InstallerAnalysisOptions' = 'Show-InstallerAnalysisOptionsForTest -Owner $Owner'
+        # The work dialog of a 7-Zip extraction. Two private functions of SuiteCommon are made visible to the test copy.
+        'Invoke-SuiteUiWork'            = @'
+$suite = Get-Module -Name SuiteCommon
+foreach ($n in 'Get-SuiteUiWorkScript', 'Request-SuiteUiWorkCancel') { Set-Item -Path ('function:' + $n) -Value (& $suite { param($x) (Get-Command -Name $x).ScriptBlock } $n) }
+$runspace = New-SuiteBgRunspace -ModulePath (Join-Path $Root 'Lib\SuiteCommon\SuiteCommon.psd1')
+Invoke-SuiteUiWorkForTest -Owner $Owner -Runspace $runspace -Title 'Extracting Files' -Message 'Extracting 3 entries. Cancel stops 7-Zip.' -ScriptBlock { param($State) $null = $State }
+'@
         'Show-ThemedMessage'            = "Show-ThemedMessageForTest -Owner `$Owner -Title 'Target Folder Is Not Empty' -Message 'The folder already contains 3 items. Extracting may overwrite files with the same names. Continue?' -Buttons 'YesNo' -Icon 'Warn'"
     }
     # Script text (not a script block): it runs inside the STA runspace.
