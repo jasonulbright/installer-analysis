@@ -5273,24 +5273,27 @@ function Get-FolderFileSet {
 }
 
 function Complete-CancelledFolder {
-    # Returns the number of files that a cancelled extraction made or changed. With -Remove (a temp folder of this app
-    # only) it also removes them: a partial file must not be read later as a complete one.
+    # Returns Touched (the number of files that a cancelled extraction made or changed) and Remaining (the number of
+    # those files that are still there). With -Remove (a temp folder of this app only) it also removes them: a partial
+    # file must not be read later as a complete one. A file that stays (locked) is counted in Remaining.
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Before, [switch]$Remove)
     $after = Get-FolderFileSet -Path $Path
     $touched = @($after.Keys | Where-Object { -not $Before.ContainsKey($_) -or $Before[$_] -ne $after[$_] })
+    $remaining = 0
     if ($Remove) {
         foreach ($file in $touched) {
             Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
-            if (Test-Path -LiteralPath $file) { Write-Log ('The partial file could not be removed: {0}' -f $file) -Level WARN }
+            if (Test-Path -LiteralPath $file) { $remaining++; Write-Log ('The partial file could not be removed: {0}' -f $file) -Level WARN }
         }
     }
-    return $touched.Count
+    return [pscustomobject]@{ Touched = $touched.Count; Remaining = $remaining }
 }
 
 function script:Invoke-SevenZipProcess {
     # Runs one 7-Zip process and returns its exit code. State is the state of the work dialog: when Cancel is set, the
     # process that this call started is stopped through its own process object (7-Zip starts no further process), and
-    # State['SevenZipStopped'] is set. Without State the call waits for the process, as before.
+    # State['SevenZipStopped'] is set. When Cancel came before the launch, no process starts: State['SevenZipSkipped'] is
+    # set as well (and the result is -1, not an exit code). Without State the call waits for the process, as before.
     param(
         [Parameter(Mandatory)][string]$SevenZipPath,
         [Parameter(Mandatory)][string[]]$ArgumentList,
@@ -5301,7 +5304,9 @@ function script:Invoke-SevenZipProcess {
         if ($null -eq $proc) { return -1 }
         return $proc.ExitCode
     }
+    $State['SevenZipSkipped'] = $false
     if ($State['Cancel']) {
+        $State['SevenZipSkipped'] = $true
         $State['SevenZipStopped'] = $true
         return -1
     }
@@ -5375,7 +5380,8 @@ function Expand-PayloadEntry {
     )
     $code = Invoke-SevenZipProcess -SevenZipPath $SevenZipPath -ArgumentList $arglist -State $State
     if ($State -and $State['SevenZipStopped']) {
-        if ($RemoveOnCancel) {
+        # A launch that Cancel skipped wrote nothing: a file of an earlier run in the folder is not touched.
+        if ($RemoveOnCancel -and -not $State['SevenZipSkipped']) {
             # A partial file must not be read later as a complete one.
             $partial = Join-Path $OutputDir ([System.IO.Path]::GetFileName($EntryName.Trim('<', '>')))
             foreach ($f in @(Get-ChildItem -LiteralPath $OutputDir -File -ErrorAction SilentlyContinue)) {
@@ -5548,7 +5554,8 @@ function Expand-InstallerEntries {
         [System.IO.File]::WriteAllLines($listFile, [string[]]$names, (New-Object System.Text.UTF8Encoding($false)))
         $arglist = @('x', "`"$Path`"", "-o`"$OutputPath`"", "`"-i@$listFile`"", '-scsUTF-8', '-y')
         $code = Invoke-SevenZipProcess -SevenZipPath $SevenZipPath -ArgumentList $arglist -State $State
-        Write-Log ("7z exit code {0} extracting {1} entries from '{2}' to '{3}'" -f $code, $names.Count, $Path, $OutputPath)
+        if ($State -and $State['SevenZipSkipped']) { Write-Log ("7-Zip was not started for {0} entries from '{1}': Cancel came first" -f $names.Count, $Path) }
+        else { Write-Log ("7z exit code {0} extracting {1} entries from '{2}' to '{3}'" -f $code, $names.Count, $Path, $OutputPath) }
         return $code
     }
     finally {

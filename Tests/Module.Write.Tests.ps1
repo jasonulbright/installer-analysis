@@ -398,9 +398,19 @@ Describe 'Cancel stops only the 7-Zip process of the call (Q-143)' {
         $state = [hashtable]::Synchronized(@{ Cancel = $false })
         $later = [powershell]::Create()
         try {
-            [void]$later.AddScript({ param($s) Start-Sleep -Milliseconds 1500; $s['Cancel'] = $true }).AddArgument($state)
-            $wait = $later.BeginInvoke()
+            # Cancel is set only after the child of this call has started: the first PING that is not the other one.
             $before = @(Get-Process -Name PING -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+            [void]$later.AddScript({
+                    param($s, $known)
+                    $limit = [datetime]::UtcNow.AddSeconds(30)
+                    while ([datetime]::UtcNow -lt $limit) {
+                        $child = @(Get-Process -Name PING -ErrorAction SilentlyContinue | Where-Object { $known -notcontains $_.Id })
+                        if ($child.Count -gt 0) { $s['ChildId'] = $child[0].Id; Start-Sleep -Milliseconds 300; break }
+                        Start-Sleep -Milliseconds 50
+                    }
+                    $s['Cancel'] = $true
+                }).AddArgument($state).AddArgument($before)
+            $wait = $later.BeginInvoke()
             $clock = [System.Diagnostics.Stopwatch]::StartNew()
             $null = InModuleScope InstallerAnalysisCommon -Parameters @{ Exe = $script:Slow; State = $state } {
                 param($Exe, $State)
@@ -411,7 +421,8 @@ Describe 'Cancel stops only the 7-Zip process of the call (Q-143)' {
             $state['SevenZipStopped'] | Should -BeTrue
             $clock.Elapsed.TotalSeconds | Should -BeLessThan 60
             $other.HasExited | Should -BeFalse
-            @(Get-Process -Name PING -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id }).Count | Should -Be 0
+            $state['ChildId'] | Should -Not -BeNullOrEmpty -Because 'the call started its own process'
+            @(Get-Process -Id $state['ChildId'] -ErrorAction SilentlyContinue).Count | Should -Be 0 -Because 'that process was stopped'
         }
         finally {
             $later.Dispose()
@@ -427,6 +438,25 @@ Describe 'Cancel stops only the 7-Zip process of the call (Q-143)' {
             Invoke-SevenZipProcess -SevenZipPath 'x.exe' -ArgumentList @('x') -State $State | Should -Be -1
         }
         $state['SevenZipStopped'] | Should -BeTrue
+        $state['SevenZipSkipped'] | Should -BeTrue
+    }
+
+    It 'keeps a file of an earlier run when Cancel skipped the launch' {
+        $out = Join-Path $script:Work ('skip ' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $out -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $out 'inner.msi') -Value 'earlier result'
+        Mock Invoke-SevenZipProcess -ModuleName InstallerAnalysisCommon { $State['SevenZipSkipped'] = $true; $State['SevenZipStopped'] = $true; -1 }
+        Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'inner.msi' -OutputDir $out -State @{} -RemoveOnCancel | Should -BeNullOrEmpty
+        Get-Content -LiteralPath (Join-Path $out 'inner.msi') -Raw | Should -Match 'earlier result'
+    }
+
+    It 'logs a skipped launch and not a 7z exit code' {
+        $out = Join-Path $script:Work ('skiplog ' + [guid]::NewGuid().ToString('N'))
+        Mock Write-Log -ModuleName InstallerAnalysisCommon { }
+        Mock Invoke-SevenZipProcess -ModuleName InstallerAnalysisCommon { $State['SevenZipSkipped'] = $true; $State['SevenZipStopped'] = $true; -1 }
+        $null = Expand-InstallerEntries -Path $script:Archive -EntryName 'a.txt' -OutputPath $out -SevenZipPath $script:Fake -State @{}
+        Should -Invoke Write-Log -ModuleName InstallerAnalysisCommon -ParameterFilter { $Message -like '7-Zip was not started*' } -Times 1 -Exactly
+        Should -Invoke Write-Log -ModuleName InstallerAnalysisCommon -ParameterFilter { $Message -like '7z exit code*' } -Times 0 -Exactly
     }
 
     It 'returns the exit code when nobody cancels' {
@@ -470,8 +500,23 @@ Describe 'Cancel stops only the 7-Zip process of the call (Q-143)' {
         $before = Get-FolderFileSet -Path $out
         Set-Content -LiteralPath (Join-Path $out 'changed.txt') -Value 'after the cancel'
         Set-Content -LiteralPath (Join-Path $out 'sub\new.txt') -Value 'new'
-        Complete-CancelledFolder -Path $out -Before $before | Should -Be 2
-        Complete-CancelledFolder -Path $out -Before $before -Remove | Should -Be 2
+        (Complete-CancelledFolder -Path $out -Before $before).Touched | Should -Be 2
+        $done = Complete-CancelledFolder -Path $out -Before $before -Remove
+        $done.Touched | Should -Be 2
+        $done.Remaining | Should -Be 0
         @(Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object { $_.Name }) | Should -Be 'keep.txt'
+    }
+
+    It 'counts a partial file that could not be removed' {
+        $out = Join-Path $script:Work ('locked ' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $out -Force | Out-Null
+        $before = Get-FolderFileSet -Path $out
+        $held = [System.IO.File]::Open((Join-Path $out 'partial.bin'), [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        try {
+            $done = Complete-CancelledFolder -Path $out -Before $before -Remove
+            $done.Touched | Should -Be 1
+            $done.Remaining | Should -Be 1
+        }
+        finally { $held.Dispose() }
     }
 }

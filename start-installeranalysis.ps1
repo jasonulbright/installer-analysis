@@ -724,10 +724,14 @@ function Invoke-FileBrowserExtract {
             param($State, $Archive, $EntryNames, $Folder, $SevenZip, $Owned)
             $before = Get-FolderFileSet -Path $Folder
             $State['Result'] = Expand-InstallerEntries -Path $Archive -EntryName $EntryNames -OutputPath $Folder -SevenZipPath $SevenZip -State $State
-            if ($State['SevenZipStopped']) { $State['NewFiles'] = Complete-CancelledFolder -Path $Folder -Before $before -Remove:$Owned }
+            if ($State['SevenZipStopped']) { $cleanup = Complete-CancelledFolder -Path $Folder -Before $before -Remove:$Owned; $State['NewFiles'] = $cleanup.Touched; $State['RemainingFiles'] = $cleanup.Remaining }
         }
     if ($work.State['SevenZipStopped']) {
-        Write-ExtractCancel -What ('Extract {0}' -f $What) -Target $Target -NewFileCount ([int]$work.State['NewFiles']) -Removed:$owned
+        Write-ExtractCancel -What ('Extract {0}' -f $What) -Target $Target -NewFileCount ([int]$work.State['NewFiles']) -RemainingCount ([int]$work.State['RemainingFiles']) -Removed:$owned
+        return
+    }
+    if ($work.State['Cancelled']) {
+        Write-ExtractCancel -What ('Extract {0}' -f $What) -Target $Target -NotStarted
         return
     }
     if ($work.Error) {
@@ -852,7 +856,12 @@ function Invoke-SevenZipWork {
         [object[]]$ArgumentList = @()
     )
     if (-not $script:SevenZipRunspace -or $script:SevenZipRunspace.RunspaceStateInfo.State -ne 'Opened') {
-        $script:SevenZipRunspace = New-SuiteBgRunspace -ModulePath (Join-Path $PSScriptRoot 'Module\InstallerAnalysisCommon.psd1') -LogPath $toolLogPath
+        # A failed setup (the module cannot be imported) is a failed extraction, not an unhandled error of the window.
+        try { $script:SevenZipRunspace = New-SuiteBgRunspace -ModulePath (Join-Path $PSScriptRoot 'Module\InstallerAnalysisCommon.psd1') -LogPath $toolLogPath }
+        catch {
+            Write-Log ('The 7-Zip work could not be set up: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
+            return [pscustomobject]@{ Result = $null; Error = 'The 7-Zip work could not be set up.'; ErrorRecord = $null; CancelRequested = $false; Abandoned = $false; ConnectFailed = $false; State = @{} }
+        }
     }
     return Invoke-SuiteUiWork -Owner $window -Runspace $script:SevenZipRunspace -Title $Title -Message $Message -ScriptBlock $ScriptBlock -ArgumentList $ArgumentList
 }
@@ -866,9 +875,15 @@ function Test-OwnedTempFolder {
 }
 
 function Write-ExtractCancel {
-    # Says what a cancelled extraction left in the folder.
-    param([Parameter(Mandatory)][string]$What, [Parameter(Mandatory)][string]$Target, [int]$NewFileCount, [switch]$Removed)
-    if ($Removed) { Add-LogLine ('{0} cancelled. 7-Zip was stopped. The files of this extraction were removed from the temp folder.' -f $What) }
+    # Says what a cancelled extraction left in the folder. -NotStarted: Cancel came before the extraction began.
+    param([Parameter(Mandatory)][string]$What, [Parameter(Mandatory)][string]$Target, [int]$NewFileCount, [int]$RemainingCount, [switch]$Removed, [switch]$NotStarted)
+    if ($NotStarted) {
+        Add-LogLine ('{0} cancelled before 7-Zip started. Nothing was extracted.' -f $What)
+        Set-StatusText ('{0} cancelled. Nothing was extracted.' -f $What)
+        return
+    }
+    if ($Removed -and $RemainingCount -gt 0) { Add-LogLine ('{0} cancelled. 7-Zip was stopped. {1} file(s) of this extraction could not be removed from the temp folder and can be partial. The log file has the names.' -f $What, $RemainingCount) }
+    elseif ($Removed) { Add-LogLine ('{0} cancelled. 7-Zip was stopped. The files of this extraction were removed from the temp folder.' -f $What) }
     else { Add-LogLine ('{0} cancelled. 7-Zip was stopped. New or changed files in {1}: {2}. The extraction is incomplete and a file can be partial. No file was removed from the folder.' -f $What, $Target, $NewFileCount) }
     Set-StatusText ('{0} cancelled. The extraction is incomplete.' -f $What)
 }
@@ -912,7 +927,9 @@ function Invoke-7zExtractBatch {
         Write-Log ('Extraction failed: {0}' -f $work.Error) -Level ERROR -Quiet
         Add-LogLine 'The extraction stopped with an error. The log file has the details.'
     }
-    return [pscustomobject]@{ Rows = @($work.Result | Where-Object { $null -ne $_ }); Cancelled = [bool]$work.State['SevenZipStopped'] }
+    # Cancelled: 7-Zip was stopped (or the loop met Cancel between two entries), or Cancel came before the work began (NotStarted).
+    $notStarted = [bool]($work.State['Cancelled'] -and -not $work.State['SevenZipStopped'])
+    return [pscustomobject]@{ Rows = @($work.Result | Where-Object { $null -ne $_ }); Cancelled = [bool]($work.State['SevenZipStopped'] -or $notStarted); NotStarted = $notStarted }
 }
 
 function Invoke-7zExtractSingle {
@@ -931,7 +948,7 @@ function Invoke-7zExtractSingle {
     if (-not $batch) { return $null }
     if ($batch.Cancelled) {
         $script:SevenZipCancelled = $true
-        Add-LogLine ('Extraction cancelled for {0}. 7-Zip was stopped.' -f $EntryName)
+        Add-LogLine ('Extraction cancelled for {0}. {1}' -f $EntryName, $(if ($batch.NotStarted) { 'It did not start.' } else { '7-Zip was stopped.' }))
         Set-StatusText 'Extraction cancelled.'
         return $null
     }
@@ -2096,10 +2113,14 @@ function Invoke-PayloadExtractAll {
             param($State, $Archive, $Folder, $SevenZip)
             $before = Get-FolderFileSet -Path $Folder
             $State['Result'] = Expand-InstallerPayload -Path $Archive -OutputPath $Folder -SevenZipPath $SevenZip -State $State
-            if ($State['SevenZipStopped']) { $State['NewFiles'] = Complete-CancelledFolder -Path $Folder -Before $before }
+            if ($State['SevenZipStopped']) { $State['NewFiles'] = (Complete-CancelledFolder -Path $Folder -Before $before).Touched }
         }
     if ($work.State['SevenZipStopped']) {
         Write-ExtractCancel -What 'Extract Payload' -Target $Target -NewFileCount ([int]$work.State['NewFiles'])
+        return
+    }
+    if ($work.State['Cancelled']) {
+        Write-ExtractCancel -What 'Extract Payload' -Target $Target -NotStarted
         return
     }
     if ($work.Error) {
@@ -2189,7 +2210,7 @@ function Invoke-PayloadExtractToTemp {
     if (-not $batch) { return }
     $ok = @($batch.Rows | Where-Object { $_.Path }).Count
     if ($batch.Cancelled) {
-        Add-LogLine ('Extract to temp cancelled. 7-Zip was stopped. Complete: {0} of {1} entries in {2}. The other entries were not extracted.' -f $ok, $Entries.Count, $dir)
+        Add-LogLine ('Extract to temp cancelled. {3} Complete: {0} of {1} entries in {2}. The other entries were not extracted.' -f $ok, $Entries.Count, $dir, $(if ($batch.NotStarted) { 'It did not start.' } else { '7-Zip was stopped.' }))
         Set-StatusText ('Cancelled. Extracted {0} entries to inspect folder' -f $ok)
         return
     }
@@ -2350,7 +2371,8 @@ $btnExtractAllInner.Add_Click({
     $ok = @($batch.Rows | Where-Object { $_.Path }).Count
     foreach ($row in @($batch.Rows | Where-Object { -not $_.Path })) { Add-LogLine ('Extract failed for {0} (see module log for 7z exit code).' -f $row.Name) }
     if ($batch.Cancelled) {
-        Add-LogLine ('Extract All Inner cancelled. 7-Zip was stopped. Complete: {0} of {1} entries in {2}. The next entry can be partial. No file was removed from the folder.' -f $ok, $entries.Count, $target)
+        if ($batch.NotStarted) { Add-LogLine 'Extract All Inner cancelled. It did not start. Nothing was extracted.' }
+        else { Add-LogLine ('Extract All Inner cancelled. 7-Zip was stopped. Complete: {0} of {1} entries in {2}. The next entry can be partial. No file was removed from the folder.' -f $ok, $entries.Count, $target) }
         Set-StatusText 'Extract All Inner cancelled.'
         return
     }

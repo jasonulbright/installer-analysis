@@ -34,6 +34,12 @@ BeforeAll {
         $null = $Title, $Message
         $state = @{}
         if ($script:CancelWork) { $state['Cancel'] = $true }
+        if ($script:CancelBeforeStart) {
+            # What the worker does when Cancel comes before the first step: the work does not run and the state says cancelled.
+            $state['Cancel'] = $true
+            $state['Cancelled'] = $true
+            return [pscustomobject]@{ Result = $null; Error = $null; State = $state }
+        }
         $failure = $null
         try { & $ScriptBlock $state @ArgumentList }
         catch { $failure = $_.Exception.Message }
@@ -78,6 +84,7 @@ BeforeAll {
         $script:Pasted = $null
         $script:Work = $null
         $script:CancelWork = $false
+        $script:CancelBeforeStart = $false
         $script:SevenZipCancelled = $false
     }
     # The functions look variables up through the scope chain; the fakes are script variables.
@@ -866,6 +873,35 @@ Describe 'Cancel of a 7-Zip extraction (Q-143)' {
         Should -Invoke Expand-PayloadEntry -Times 0 -Exactly
         Get-Log | Should -BeLike '*Extraction cancelled for x.msi. 7-Zip was stopped.*'
         Get-Log | Should -Not -BeLike '*extraction failed*'
+        Should -Invoke Invoke-AnalysisPipeline -Times 0 -Exactly
+    }
+
+    It 'says that no extraction started when Cancel came before the work, for a folder of the user' {
+        $script:CancelBeforeStart = $true
+        Mock Expand-InstallerEntries { throw 'the work must not run' }
+        Invoke-FileBrowserExtract -Names @('a.txt') -Target 'D:\Out' -What 'Selected'
+        Get-Log | Should -BeLike '*Extract Selected cancelled before 7-Zip started. Nothing was extracted.*'
+        Get-Log | Should -Not -BeLike '*7-Zip was stopped*'
+        Get-Log | Should -Not -BeLike '*7z exit code*'
+        $script:txtStatus.Text | Should -Be 'Extract Selected cancelled. Nothing was extracted.'
+    }
+
+    It 'says that no extraction started when Cancel came before the work, for the payload' {
+        $script:CancelBeforeStart = $true
+        Mock Expand-InstallerPayload { throw 'the work must not run' }
+        Invoke-PayloadExtractAll -Target 'D:\Out'
+        Get-Log | Should -BeLike '*Extract Payload cancelled before 7-Zip started. Nothing was extracted.*'
+        Get-Log | Should -Not -BeLike '*7-Zip was stopped*'
+        Get-Log | Should -Not -BeLike '*7-Zip reported an error*'
+    }
+
+    It 'reports a batch that Cancel stopped before the work as not started and stops the follow-up' {
+        $script:CancelBeforeStart = $true
+        Mock Expand-PayloadEntry { throw 'the work must not run' }
+        Mock Resolve-SevenZipPath { 'C:\7z\7z.exe' }
+        Invoke-AnalyzeSelectedEmbedded -Entry ([pscustomobject]@{ Name = 'x.msi'; IsAnalyzable = $true })
+        Get-Log | Should -BeLike '*Extraction cancelled for x.msi. It did not start.*'
+        Get-Log | Should -Not -BeLike '*7-Zip was stopped*'
         Should -Invoke Invoke-AnalysisPipeline -Times 0 -Exactly
     }
 
