@@ -1,15 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [2026.12.01.0034] - 2026-12-01
+
+## 8 changes: 7-Zip extraction runs in the background with Cancel
 
 ### Added
 
-- Tooltips for the Options path and log controls and the folder path buttons.
-- Tooltips for the context menu items.
+- Add tooltips for the Options path and log controls and the folder path buttons.
+- Add tooltips for the context menu items.
 
 ### Changed
 
-- Run the interactive 7-Zip extraction commands of the file browser, the payload and the inner installers in the background behind a progress dialog with Cancel. Cancel stops the 7-Zip process of that extraction. The automatic reads of metadata (MSP and base MSI) have no dialog. For your folder, the file browser extraction and Extract Payload give the number of new or changed files and say that the extraction is incomplete. Extract All Inner gives the number of entries that finished and warns that the entry that ran can be partial. From a temp folder of the app, the partial files are removed and the log names any file that could not be removed. The window does not close during an extraction.
+- Run interactive 7-Zip extractions in the background behind a progress dialog with Cancel.
+- Stop the 7-Zip process of the extraction on Cancel.
+- Report changed files and mark a cancelled extraction as incomplete.
+- Report finished entries of Extract All Inner and warn the last entry can be partial.
+- Remove partial files of a cancelled extraction from the app temp folder and log any that stay.
+- Keep the window open during an extraction.
 
 ## [2026.11.22.0033] - 2026-11-22
 
