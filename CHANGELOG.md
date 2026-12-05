@@ -1,6 +1,6 @@
 # Changelog
 
-## [2026.12.05.0035] - 2026-12-05
+## [2026.12.04.0035] - 2026-12-04
 
 ## 1 change: a synchronized shared module
 
