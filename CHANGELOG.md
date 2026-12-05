@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026.12.05.0035] - 2026-12-05
+
+## 1 change: a synchronized shared module
+
+### Changed
+
+- Synchronize the shared SuiteCommon module.
+
 ## [2026.12.01.0034] - 2026-12-01
 
 ## 8 changes: 7-Zip extraction runs in the background with Cancel
