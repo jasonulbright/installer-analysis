@@ -17,7 +17,7 @@
 
 .NOTES
     ScriptName : start-installeranalysis.ps1
-    Version    : 2026.12.04.0035
+    Version    : 2026.12.05.0035
     Updated    : 2026-11-06
 #>
 
