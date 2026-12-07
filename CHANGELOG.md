@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026.12.07.0036] - 2026-12-07
+
+## Drops 6 more secret names when site data is copied
+
+### Changed
+
+- Drop six more secret names from the shared site file copy.
+
 ## [2026.12.05.0035] - 2026-12-05
 
 ## 1 change: a synchronized shared module
