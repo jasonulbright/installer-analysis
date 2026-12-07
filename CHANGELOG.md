@@ -6,7 +6,7 @@
 
 ### Changed
 
-- Drop the names pwd, api-key, privatekey, accesskey, authorization and connectionstring (any case) from the shared site file copy.
+- Drop six more secret names from the shared site file copy.
 
 ## [2026.12.05.0035] - 2026-12-05
 
