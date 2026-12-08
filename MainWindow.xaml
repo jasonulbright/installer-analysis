@@ -231,7 +231,7 @@
                         <Button x:Name="btnOptions" Content="Options"
                                 Style="{StaticResource OptionsButtonStyle}"
                                 Margin="8,24,8,3"
-                                ToolTip="Set the 7-Zip path and the reports folder, and show the log folder and the version."/>
+                                ToolTip="Open the options: the 7-Zip path, the reports folder, the log folder and the version."/>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -354,13 +354,15 @@
                          FontSize="11"
                          BorderThickness="0"
                          Padding="8"
-                         Text="No file loaded. Drag an installer onto the window, select Browse, or paste a path above and press Enter."/>
+                         Text="No file loaded. Drag an installer onto the window, select Browse, or paste a path above and press Enter."
+                         ToolTip="The summary of the loaded installer."/>
 
                 <DataGrid x:Name="gridMsi"
                           Visibility="Collapsed"
                           Style="{StaticResource ViewDataGrid}"
                           ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
-                          CellStyle="{StaticResource GridCellStyle}">
+                          CellStyle="{StaticResource GridCellStyle}"
+                          ToolTip="The MSI properties of the installer, with their values.">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Property" Width="260" Binding="{Binding Property}"/>
                         <DataGridTextColumn Header="Value"    Width="*"   Binding="{Binding Value}"/>
@@ -371,7 +373,8 @@
                           Visibility="Collapsed"
                           Style="{StaticResource ViewDataGrid}"
                           ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
-                          CellStyle="{StaticResource GridCellStyle}">
+                          CellStyle="{StaticResource GridCellStyle}"
+                          ToolTip="The files that the installer contains, with their size and date.">
                     <DataGrid.ContextMenu>
                         <ContextMenu x:Name="ctxPayload">
                             <MenuItem x:Name="ctxPayloadExtractTemp" ToolTip="Extract the selected entries to the temp folder of this app and open the folder." Header="Extract to Temp Folder"/>
@@ -379,7 +382,7 @@
                             <MenuItem x:Name="ctxPayloadCopyName" ToolTip="Copy the names of the selected entries to the clipboard."    Header="Copy Name"/>
                             <MenuItem x:Name="ctxPayloadCopyPath" ToolTip="Copy the paths that the selected entries have in the installer to the clipboard."    Header="Copy Full Path"/>
                             <Separator/>
-                            <MenuItem x:Name="ctxPayloadHash" ToolTip="Extract the selected entries to a temp folder and copy their SHA-256 hashes to the clipboard."        Header="Hash This Entry (SHA-256)"/>
+                            <MenuItem x:Name="ctxPayloadHash" ToolTip="Extract the selected entries and copy their SHA-256 hashes to the clipboard."        Header="Hash This Entry (SHA-256)"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
@@ -419,18 +422,19 @@
                               Grid.Row="1"
                               Style="{StaticResource ViewDataGrid}"
                               ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
-                              CellStyle="{StaticResource GridCellStyle}">
+                              CellStyle="{StaticResource GridCellStyle}"
+                              ToolTip="The inner installers that the tool found in the installer.">
                         <DataGrid.ContextMenu>
                             <ContextMenu x:Name="ctxEmbedded">
                                 <MenuItem x:Name="ctxEmbAnalyze" ToolTip="Extract the selected inner installer and analyze it in this window."      Header="Analyze Selected"/>
                                 <MenuItem x:Name="ctxEmbOpenNew" ToolTip="Extract the selected inner installer and open it in a second window of this app."      Header="Open in New Window"/>
                                 <Separator/>
-                                <MenuItem x:Name="ctxEmbExtractTemp" ToolTip="Extract the selected inner installers to the temp folder of this app and open the folder."  Header="Extract to Temp Folder"/>
+                                <MenuItem x:Name="ctxEmbExtractTemp" ToolTip="Extract the selected inner installers to a temp folder and open it."  Header="Extract to Temp Folder"/>
                                 <Separator/>
                                 <MenuItem x:Name="ctxEmbCopyName" ToolTip="Copy the names of the selected inner installers to the clipboard."     Header="Copy Name"/>
                                 <MenuItem x:Name="ctxEmbCopyPath" ToolTip="Copy the paths that the selected inner installers have in the installer to the clipboard."     Header="Copy Full Path"/>
                                 <Separator/>
-                                <MenuItem x:Name="ctxEmbHash" ToolTip="Extract the selected inner installers to a temp folder and copy their SHA-256 hashes to the clipboard."         Header="Hash This Entry (SHA-256)"/>
+                                <MenuItem x:Name="ctxEmbHash" ToolTip="Extract the selected inner installers and copy their SHA-256 hashes to the clipboard."         Header="Hash This Entry (SHA-256)"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -506,7 +510,8 @@
                                   Grid.Column="2"
                                   Style="{StaticResource ViewDataGrid}"
                                   ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
-                                  CellStyle="{StaticResource GridCellStyle}">
+                                  CellStyle="{StaticResource GridCellStyle}"
+                                  ToolTip="The files and folders of the selected folder of the installer.">
                             <DataGrid.ContextMenu>
                                 <ContextMenu x:Name="ctxFiles">
                                     <MenuItem x:Name="ctxFilesOpen" ToolTip="Show the content of the selected folder."        Header="Open Folder"/>
@@ -517,7 +522,7 @@
                                     <MenuItem x:Name="ctxFilesCopyName" ToolTip="Copy the names of the selected rows to the clipboard."    Header="Copy Name"/>
                                     <MenuItem x:Name="ctxFilesCopyPath" ToolTip="Copy the paths of the selected rows to the clipboard."    Header="Copy Full Path"/>
                                     <Separator/>
-                                    <MenuItem x:Name="ctxFilesHash" ToolTip="Extract the selected files to a temp folder and copy their SHA-256 hashes to the clipboard."        Header="Hash This Entry (SHA-256)"/>
+                                    <MenuItem x:Name="ctxFilesHash" ToolTip="Extract the selected files and copy their SHA-256 hashes to the clipboard."        Header="Hash This Entry (SHA-256)"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
@@ -547,7 +552,7 @@
                                  FontSize="12"
                                  Padding="6,4,6,4"
                                  Height="26"
-                                 Controls:TextBoxHelper.Watermark="Filter by key, name, value or component (case-insensitive)..." ToolTip="Enter text to list only the registry rows that match a key, name, value or component."/>
+                                 Controls:TextBoxHelper.Watermark="Filter by key, name, value or component (case-insensitive)..." ToolTip="Enter text to list only the registry rows that contain it."/>
                     </DockPanel>
                     <TextBlock x:Name="txtRegistryNote"
                                Grid.Row="1"
@@ -560,7 +565,8 @@
                               Grid.Row="2"
                               Style="{StaticResource ViewDataGrid}"
                               ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
-                              CellStyle="{StaticResource GridCellStyle}">
+                              CellStyle="{StaticResource GridCellStyle}"
+                              ToolTip="The registry keys and values that the installer writes or removes.">
                         <DataGrid.ContextMenu>
                             <ContextMenu x:Name="ctxRegistry">
                                 <MenuItem x:Name="ctxRegistryCopyKey" ToolTip="Copy the key paths of the selected rows to the clipboard."   Header="Copy Key Path"/>
@@ -599,7 +605,8 @@
                               Grid.Row="1"
                               Style="{StaticResource ViewDataGrid}"
                               ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
-                              CellStyle="{StaticResource GridCellStyle}">
+                              CellStyle="{StaticResource GridCellStyle}"
+                              ToolTip="The strings and resources that the tool found in the installer.">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Category" Width="160" Binding="{Binding Category}"/>
                             <DataGridTextColumn Header="Value"    Width="*"   Binding="{Binding Value}"/>
@@ -674,7 +681,8 @@
                              FontFamily="Cascadia Code, Consolas, Courier New"
                              FontSize="11"
                              BorderThickness="0"
-                             Margin="4,0,4,4"/>
+                             Margin="4,0,4,4"
+                             ToolTip="The messages that the app writes while it works."/>
                 </DockPanel>
             </Border>
 

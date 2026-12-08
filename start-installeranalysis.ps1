@@ -1800,7 +1800,8 @@ function Show-InstallerAnalysisOptions {
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <ListBox Grid.Column="0" Grid.Row="0" x:Name="lstNav" BorderThickness="0" Padding="0,8,0,0"
-                 ItemContainerStyle="{StaticResource ThemedListBoxItemStyle}"/>
+                 ItemContainerStyle="{StaticResource ThemedListBoxItemStyle}"
+                 ToolTip="The pages of the dialog, where you select one to show it."/>
         <Border Grid.Column="1" Grid.Row="0" Background="{DynamicResource MahApps.Brushes.Gray8}"/>
         <ScrollViewer Grid.Column="2" Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <ContentControl x:Name="contentArea" Margin="20,18,20,18"/>
@@ -1808,8 +1809,8 @@ function Show-InstallerAnalysisOptions {
         <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="1"
                 BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="0,1,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12,20,12">
-                <Button x:Name="btnOK"     Content="OK"     Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-                <Button x:Name="btnCancel" Content="Cancel" Style="{StaticResource DialogButton}"       IsCancel="True"/>
+                <Button x:Name="btnOK"     Content="OK"     Style="{StaticResource DialogAccentButton}" IsDefault="True" ToolTip="Save the options and close the dialog."/>
+                <Button x:Name="btnCancel" Content="Cancel" Style="{StaticResource DialogButton}"       IsCancel="True" ToolTip="Close the dialog and discard the changes."/>
             </StackPanel>
         </Border>
     </Grid>
