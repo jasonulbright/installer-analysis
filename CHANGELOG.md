@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.12.0038] - 2026-12-12
+
+## 17 tooltips reworded or added in Installer Analysis
+
+### Changed
+
+- Reword 6 tooltips so they use the same words as the other tools.
+- Add tooltips to 11 controls that had none.
+- Say "dialog" in the tooltips of the dialog buttons.
+
 ## [2026.12.07.0037] - 2026-12-07
 
 ## 0 internal references left in the lexicon copy
