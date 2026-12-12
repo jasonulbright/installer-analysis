@@ -511,7 +511,7 @@
                                   Style="{StaticResource ViewDataGrid}"
                                   ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
                                   CellStyle="{StaticResource GridCellStyle}"
-                                  ToolTip="The files and folders of the selected folder of the installer.">
+                                  ToolTip="The files and folders of the current folder of the installer.">
                             <DataGrid.ContextMenu>
                                 <ContextMenu x:Name="ctxFiles">
                                     <MenuItem x:Name="ctxFilesOpen" ToolTip="Show the content of the selected folder."        Header="Open Folder"/>
@@ -552,7 +552,7 @@
                                  FontSize="12"
                                  Padding="6,4,6,4"
                                  Height="26"
-                                 Controls:TextBoxHelper.Watermark="Filter by key, name, value or component (case-insensitive)..." ToolTip="Enter text to list only the registry rows that contain it."/>
+                                 Controls:TextBoxHelper.Watermark="Filter by root, key, name, value or section (case-insensitive)..." ToolTip="Enter text to list only the rows with it in the root, key, name, value or section."/>
                     </DockPanel>
                     <TextBlock x:Name="txtRegistryNote"
                                Grid.Row="1"
