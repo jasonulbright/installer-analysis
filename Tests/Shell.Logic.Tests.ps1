@@ -146,6 +146,15 @@ Describe 'Preferences' {
         $p['ReportsFolder'] | Should -Be ''
     }
 
+    It 'reads a file that an earlier version saved, with the same keys and values' {
+        Set-Content -LiteralPath $global:PrefsPath -Value '{ "DarkMode": false, "LastBrowseDir": "C:\\Users\\Packager\\Downloads", "ReportsFolder": "D:\\Reports", "SevenZipPath": "C:\\Program Files\\7-Zip\\7z.exe" }'
+        $p = Get-IatPreferences
+        $p['DarkMode'] | Should -BeFalse
+        $p['LastBrowseDir'] | Should -Be 'C:\Users\Packager\Downloads'
+        $p['ReportsFolder'] | Should -Be 'D:\Reports'
+        $p['SevenZipPath'] | Should -Be 'C:\Program Files\7-Zip\7z.exe'
+    }
+
     It 'returns the defaults for a file that is not valid JSON' {
         Set-Content -LiteralPath $global:PrefsPath -Value '{ this is not json'
         (Get-IatPreferences)['DarkMode'] | Should -BeTrue

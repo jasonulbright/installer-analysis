@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Write the labels of the text summary, the names of the file type filters and the names of the guide blocks in Title Case. Saved settings and the names in the CSV, HTML and JSON exports do not change.
+
 ## [2026.12.14.0040] - 2026-12-14
 
 ## The guide images show the current application
