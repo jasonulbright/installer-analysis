@@ -2391,8 +2391,8 @@ Describe 'New-AnalysisSummaryText renders NupkgReferences (round-2 fix)' {
         $df  = Get-DeploymentFields -FileInfo $fi -Switches $sw -PackageMetadata $pkg -InstallerType 'Squirrel'
         $txt = New-AnalysisSummaryText -FileInfo $fi -InstallerType 'Squirrel' -Switches $sw -DeploymentFields $df -PackageMetadata $pkg
 
-        $txt | Should -Match 'Embedded nupkg:.*Slack-5\.0\.0-full\.nupkg.*\[full\]'
-        $txt | Should -Match 'Other refs:.*1 more.*Slack-5\.0\.0-delta\.nupkg'
+        $txt | Should -Match 'Embedded Nupkg:.*Slack-5\.0\.0-full\.nupkg.*\[full\]'
+        $txt | Should -Match 'Other Refs:.*1 more.*Slack-5\.0\.0-delta\.nupkg'
     }
 }
 
@@ -2939,11 +2939,11 @@ Describe 'New-AnalysisSummaryText renders Effective Detection Target After the M
         $text | Should -Not -Match 'Effective Detection Target After the MSP'
     }
 
-    # Empty inferred version: the ARP value match line was rendered even when
+    # Empty inferred version: the ARP Value Match line was rendered even when
     # InferredDisplayVersion was null, producing "DisplayVersion = " with
     # nothing after the equals sign. Detection rule must not be rendered when
     # the version isn't known.
-    It 'omits "ARP value match" when InferredDisplayVersion is null(null inferred version)' {
+    It 'omits "ARP Value Match" when InferredDisplayVersion is null(null inferred version)' {
         $mspNoVer = [PSCustomObject]@{
             PrimaryPatchCode       = '{11111111-2222-3333-4444-555555555555}'
             PatchCodes             = @('{11111111-2222-3333-4444-555555555555}')
@@ -2960,9 +2960,9 @@ Describe 'New-AnalysisSummaryText renders Effective Detection Target After the M
             -DeploymentFields ([PSCustomObject]@{ DisplayName='X'; DisplayVersion='1'; Vendor='Y'; SilentUninstallString='' }) `
             -MspMetadata @($mspNoVer)
         # The block header may still appear (other fields are useful), but the
-        # "ARP value match: DisplayVersion = <empty>" line must not render.
+        # "ARP Value Match: DisplayVersion = <empty>" line must not render.
         ($text -split "`r`n") |
-            Where-Object { $_ -match 'ARP value match' -and $_ -match '=\s*$' } |
+            Where-Object { $_ -match 'ARP Value Match' -and $_ -match '=\s*$' } |
             Should -BeNullOrEmpty
     }
 
@@ -2985,8 +2985,8 @@ Describe 'New-AnalysisSummaryText renders Effective Detection Target After the M
             -FileInfo $tFi -InstallerType '7zSFX' `
             -DeploymentFields ([PSCustomObject]@{ DisplayName='X'; DisplayVersion='1'; Vendor='Y'; SilentUninstallString='' }) `
             -MspMetadata @($mspWithVer)
-        $text | Should -Match 'UninstallRegistryKey x86:.*WOW6432Node'
-        $text | Should -Match 'UninstallRegistryKey x64:.*\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+        $text | Should -Match 'UninstallRegistryKey \(32-Bit\):.*WOW6432Node'
+        $text | Should -Match 'UninstallRegistryKey \(64-Bit\):.*\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
     }
 
     # Variant: when InnerMsiData IS supplied with an explicit x64 arch, only
@@ -4054,7 +4054,7 @@ Describe 'Inno Setup metadata through the deployment pipeline' {
         $text | Should -Match 'Package Metadata \(Inno Setup compiled \[Setup\] header\)'
         $text | Should -Match 'AppId:\s+Apache NetBeans'
         $text | Should -Match 'Privileges:\s+admin'
-        $text | Should -Match '64-bit mode:\s+x64compatible'
+        $text | Should -Match '64-Bit Mode:\s+x64compatible'
         $text | Should -Match 'PrivilegesRequired=admin'
     }
 
@@ -4321,7 +4321,7 @@ Describe 'New-AnalysisSummaryText install-mode branches' {
         $pkg = Get-NsisMetadata -Path $f
         $fi = Get-InstallerFileInfo -Path $f
         $text = New-AnalysisSummaryText -FileInfo $fi -InstallerType 'NSIS' -PackageMetadata $pkg
-        $text | Should -Match 'Install modes: CurrentUser \(default\), AllUsers via /allusers'
+        $text | Should -Match 'Install Modes: CurrentUser \(default\), AllUsers via /allusers'
         $text.Contains('    AllUsers: args /S /allusers  |  folder %ProgramW6432%\TestApp  |  uninstall "%ProgramW6432%\TestApp\Uninstall Test App.exe" /S /allusers  |  key HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TestApp (64-bit view)') | Should -BeTrue
     }
 
@@ -4330,7 +4330,7 @@ Describe 'New-AnalysisSummaryText install-mode branches' {
         $pkg = Get-NsisMetadata -Path $f
         $fi = Get-InstallerFileInfo -Path $f
         $text = New-AnalysisSummaryText -FileInfo $fi -InstallerType 'NSIS' -PackageMetadata $pkg
-        $text | Should -Not -Match 'Install modes'
+        $text | Should -Not -Match 'Install Modes'
         $text | Should -Not -Match '    AllUsers:'
     }
 }

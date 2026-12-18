@@ -1509,7 +1509,7 @@ function New-PathPickerPanel {
         [Parameter(Mandatory)][string]$Description,
         [Parameter(Mandatory)][string]$PrefKey,
         [ValidateSet('File','Folder')][string]$PickerType = 'Folder',
-        [string]$FileFilter = 'All files (*.*)|*.*',
+        [string]$FileFilter = 'All Files (*.*)|*.*',
         [string]$Watermark  = ''
     )
 
@@ -1831,7 +1831,7 @@ function Show-InstallerAnalysisOptions {
     $btnCancel   = $dlg.FindName('btnCancel')
 
     $panels = @(
-        (New-PathPickerPanel -Name '7-Zip Path' -Heading '7-Zip Executable' -Description 'Path to 7z.exe for payload listing + extraction. Leave blank to auto-detect in Program Files.' -PrefKey 'SevenZipPath'  -PickerType File -FileFilter '7z.exe|7z.exe|All files|*.*' -Watermark 'C:\Program Files\7-Zip\7z.exe (auto-detect when blank)'),
+        (New-PathPickerPanel -Name '7-Zip Path' -Heading '7-Zip Executable' -Description 'Path to 7z.exe for payload listing + extraction. Leave blank to auto-detect in Program Files.' -PrefKey 'SevenZipPath'  -PickerType File -FileFilter '7z.exe|7z.exe|All Files|*.*' -Watermark 'C:\Program Files\7-Zip\7z.exe (auto-detect when blank)'),
         (New-LoggingPanel),
         (New-PathPickerPanel -Name 'Reports'    -Heading 'Reports Folder'    -Description 'Default folder for CSV and HTML exports. The Save dialog still lets you pick an ad-hoc location per export.' -PrefKey 'ReportsFolder' -PickerType Folder -Watermark 'Defaults to ./Reports next to the script'),
         (New-AboutPanel)
@@ -1879,7 +1879,7 @@ function Invoke-FilePicker {
     } else { [Environment]::GetFolderPath('Desktop') }
 
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
-    $dlg.Filter = 'Installer packages (*.exe;*.msi;*.msp;*.msix;*.msixbundle;*.appx;*.appxbundle;*.intunewin;*.nupkg;*.zip)|*.exe;*.msi;*.msp;*.msix;*.msixbundle;*.appx;*.appxbundle;*.intunewin;*.nupkg;*.zip|All files (*.*)|*.*'
+    $dlg.Filter = 'Installer Packages (*.exe;*.msi;*.msp;*.msix;*.msixbundle;*.appx;*.appxbundle;*.intunewin;*.nupkg;*.zip)|*.exe;*.msi;*.msp;*.msix;*.msixbundle;*.appx;*.appxbundle;*.intunewin;*.nupkg;*.zip|All Files (*.*)|*.*'
     $dlg.Multiselect = $false
     $dlg.InitialDirectory = $initialDir
     if ($dlg.ShowDialog($window)) {

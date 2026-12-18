@@ -54,22 +54,22 @@ guessing.
 
 Every analysis surfaces:
 
-- **File details** - type, architecture, size, SHA-256, Authenticode
+- **File Details** - type, architecture, size, SHA-256, Authenticode
   signature with signer subject.
-- **Deployment fields** - DisplayName, DisplayVersion, Vendor, silent
+- **Deployment Fields** - DisplayName, DisplayVersion, Vendor, silent
   install / uninstall command lines, predicted `UninstallRegistryKey`
   (the ARP key the installer writes to, with WOW6432Node routing for
   32-bit MSIs on x64 and HKCU routing for per-user installs).
-- **MSI properties** - for MSI files or EXE wrappers with an embedded
+- **MSI Properties** - for MSI files or EXE wrappers with an embedded
   MSI: ProductCode, UpgradeCode, ProductVersion, Manufacturer, plus the
   full Property table.
-- **Package metadata** - format-specific block per detected type
+- **Package Metadata** - format-specific block per detected type
   (for example, nuspec for `.nupkg`, AppxManifest for MSIX, MsiPatchMetadata for MSP,
   `.wixburn` PE section for WiX Burn). `.intunewin` AES key
   material (EncryptionKey, MacKey, IV, Mac) is redacted by default;
   pass `-IncludeIntunewinKeyMaterial` to `Get-IntunewinMetadata` if you
   need the raw values.
-- **NSIS compiled script** - the header block appended to every NSIS
+- **NSIS Compiled Script** - the header block appended to every NSIS
   installer is decompressed (LZMA, zlib, uncompressed; bzip2 reported as
   not decoded) and read directly: `InstallDir`, the `WriteUninstaller`
   path, every Add/Remove Programs value the script writes, the hive
@@ -85,7 +85,7 @@ Every analysis surfaces:
   switch, the folder, the uninstall command, the ARP key and hive, and
   the install context, so a per-machine deployment never mixes values
   from the per-user branch.
-- **Inno Setup compiled `[Setup]` header** - the setup-0 block behind
+- **Inno Setup Compiled `[Setup]` Header** - the setup-0 block behind
   the SetupLdr stub is located through the loader offset table,
   decompressed (LZMA1) and read for every data version from 5.x to
   7.0.0.3: `AppId` (so the Add/Remove Programs key is the real
@@ -105,14 +105,14 @@ Every analysis surfaces:
   `PrivilegesRequiredOverridesAllowed` includes the command line, the
   `/ALLUSERS` and `/CURRENTUSER` branches are both reported as install
   modes with their own folder, key, hive and uninstall command.
-- **Velopack setup packages** - read the embedded nuspec for the package
+- **Velopack Setup Packages** - read the embedded nuspec for the package
   ID, title, full package version and application architecture. Report
   `--silent` (alias `-s`), the default per-user install folder, the
   `Update.exe --uninstall --silent` command and the HKCU uninstall key.
   The ARP DisplayVersion uses `major.minor.patch`; the full version,
   including prerelease/build labels, remains in package metadata.
   Metadata reads do not require 7-Zip or extraction.
-- **Effective detection target after the MSP** - for outer files that
+- **Effective Detection Target After the MSP** - for outer files that
   contain a base MSI plus a cumulative MSP (Adobe Reader, Office, most
   enterprise vendors), the analyzer combines the inner MSI's ProductCode
   with the MSP's `MsiPatchMetadata.DisplayName` to render the ARP key

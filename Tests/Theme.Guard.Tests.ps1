@@ -663,6 +663,68 @@ Describe 'Titles are in Title Case (d)' {
         }
         @($arrBad) | Should -BeNullOrEmpty
     }
+
+    It 'has Title Case in every label and section heading of the generated summary text' {
+        $objAst = [System.Management.Automation.Language.Parser]::ParseFile($script:strModulePath, [ref]$null, [ref]$null)
+        $arrFunction = @($objAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'New-AnalysisSummaryText' }, $true))
+        $arrFunction.Count | Should -Be 1
+        $arrString = @($arrFunction[0].FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst] }, $true))
+        $listChecked = New-Object System.Collections.Generic.List[string]
+        $listBad = New-Object System.Collections.Generic.List[string]
+        foreach ($objString in $arrString) {
+            # The label is the text before the first colon that a space follows. A variable or a sub-expression in it counts as one word.
+            if ([string]$objString.Value -notmatch '^\s*([A-Za-z0-9][^:]*?):(?:\s|$)') { continue }
+            $strLabel = $Matches[1] -replace '\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)', 'X' -replace '\$\w+', 'X'
+            $listChecked.Add($strLabel)
+            if (-not (Test-TitleCase $strLabel)) { $listBad.Add($strLabel) }
+        }
+        $listChecked.Count | Should -BeGreaterThan 60
+        $listBad.ToArray() | Should -BeNullOrEmpty
+    }
+
+    It 'has Title Case in the name of every file filter entry of the script' {
+        $objAst = [System.Management.Automation.Language.Parser]::ParseFile($script:strShellPath, [ref]$null, [ref]$null)
+        $arrString = @($objAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.Value -match '\|\*\.' }, $true))
+        $listChecked = New-Object System.Collections.Generic.List[string]
+        $listBad = New-Object System.Collections.Generic.List[string]
+        foreach ($objString in $arrString) {
+            $arrPart = @($objString.Value -split '\|')
+            # A filter is pairs of a display name and a pattern. The pattern list of a display name stays out of the check.
+            for ($intIndex = 0; $intIndex -lt $arrPart.Count - 1; $intIndex += 2) {
+                $strName = $arrPart[$intIndex] -replace '\s*\(\*[^)]*\)\s*$', ''
+                $listChecked.Add($strName)
+                if (-not (Test-TitleCase $strName)) { $listBad.Add($strName) }
+            }
+        }
+        $listChecked.Count | Should -BeGreaterThan 4
+        $listBad.ToArray() | Should -BeNullOrEmpty
+    }
+
+    It 'has Title Case in the view names, view titles, panel names and about labels of the script' {
+        $objAst = [System.Management.Automation.Language.Parser]::ParseFile($script:strShellPath, [ref]$null, [ref]$null)
+        $arrHash = @($objAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] }, $true))
+        $listChecked = New-Object System.Collections.Generic.List[string]
+        $listBad = New-Object System.Collections.Generic.List[string]
+        foreach ($objHash in $arrHash) {
+            foreach ($objPair in $objHash.KeyValuePairs) {
+                $strKey = [string]$objPair.Item1.Extent.Text
+                if ($strKey -notin 'K', 'Title', 'Name', 'Label', 'Header') { continue }
+                if ($objPair.Item2.Extent.Text -notmatch "^'([^']*)'$") { continue }
+                $listChecked.Add($Matches[1])
+                if (-not (Test-TitleCase $Matches[1])) { $listBad.Add($Matches[1]) }
+            }
+        }
+        $listChecked.Count | Should -BeGreaterThan 15
+        $listBad.ToArray() | Should -BeNullOrEmpty
+    }
+
+    It 'rejects a sentence case label and a sentence case filter name' {
+        Test-TitleCase 'ARP value match' | Should -BeFalse
+        Test-TitleCase 'Install context' | Should -BeFalse
+        Test-TitleCase 'ARP Value Match' | Should -BeTrue
+        Test-TitleCase 'All files' | Should -BeFalse
+        Test-TitleCase 'All Files' | Should -BeTrue
+    }
 }
 
 Describe 'No raw exception text in the window (e)' {

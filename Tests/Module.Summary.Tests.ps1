@@ -6,18 +6,18 @@
 
 BeforeDiscovery {
     $script:PackageCases = @(
-        @{ Type = 'Chocolatey'; Pkg = @{ InstallerType = 'Chocolatey'; PackageId = 'acme'; ProjectUrl = 'https://example.test'; Tags = 'a b'; Description = ('x' * 200) }; Expect = @('Package Metadata (nuspec):', '  Id:            acme', '  Project URL:   https://example.test', ('  Description:   ' + ('x' * 137) + '...')) }
+        @{ Type = 'Chocolatey'; Pkg = @{ InstallerType = 'Chocolatey'; PackageId = 'acme'; ProjectUrl = 'https://example.test'; Tags = 'a b'; Description = ('x' * 200) }; Expect = @('Package Metadata (Nuspec):', '  Id:            acme', '  Project URL:   https://example.test', ('  Description:   ' + ('x' * 137) + '...')) }
         @{ Type = 'Intunewin'; Pkg = @{ InstallerType = 'Intunewin'; SetupFile = 'setup.exe'; ToolVersion = '1.8.5'; EncryptionInfo = @{ Encrypted = $true }; MsiInfo = [pscustomobject]@{ MsiProductCode = '{P}'; MsiProductVersion = '2.0' } }; Expect = @('Package Metadata (IntuneWinPackage\Metadata\Detection.xml):', '  Setup File:    setup.exe', '  Tool Version:  1.8.5', '  Encrypted:     yes (payload keys live in Intune; cannot decrypt locally)', '  Source MSI:', '    MsiProductCode:        {P}') }
         @{ Type = 'MsixBundle'; Pkg = @{ InstallerType = 'MsixBundle'; Identity = [pscustomobject]@{ Publisher = 'CN=Acme'; ProcessorArchitecture = 'x64'; ResourceId = '' }; PropertiesDescription = 'Desc'; BundledPackages = @([pscustomobject]@{ Type = 'application'; Architecture = 'x64'; Version = '1.0.0.0'; ResourceId = 'en'; FileName = 'a.msix' }) }; Expect = @('Package Metadata (AppxManifest):', '    Publisher:             CN=Acme', '  Description:   Desc', '  Bundled Packages: 1', '    - [application]  arch=x64  v1.0.0.0  resource=en  a.msix') }
-        @{ Type = 'PsadtV4'; Pkg = @{ InstallerType = 'PsadtV4'; ToolkitVariant = 'v4'; ToolkitVersion = '4.0.6'; AppMetadata = ([ordered]@{ AppArch = 'x64'; AppLang = 'EN'; ScriptAuthor = 'Me' }) }; Expect = @('Package Metadata (PSAppDeployToolkit v4 header):', '  Toolkit Ver:   4.0.6', '  App Header:', '    AppArch:           x64', '    ScriptAuthor:      Me') }
+        @{ Type = 'PsadtV4'; Pkg = @{ InstallerType = 'PsadtV4'; ToolkitVariant = 'v4'; ToolkitVersion = '4.0.6'; AppMetadata = ([ordered]@{ AppArch = 'x64'; AppLang = 'EN'; ScriptAuthor = 'Me' }) }; Expect = @('Package Metadata (PSAppDeployToolkit V4 Header):', '  Toolkit Ver:   4.0.6', '  App Header:', '    AppArch:           x64', '    ScriptAuthor:      Me') }
         @{ Type = 'PsadtV3'; Pkg = @{ InstallerType = 'PsadtV3'; ToolkitVariant = 'v3'; AppMetadata = [pscustomobject]@{ AppArch = 'x86' } }; Expect = @('  App Header:', '    AppArch:           x86') }
-        @{ Type = 'MSP'; Pkg = @{ InstallerType = 'MSP'; PatchDisplayName = 'Acme Patch (2.1.0)'; TargetProductName = 'Acme'; InferredDisplayVersion = '2.1.0'; Classification = 'Update'; ManufacturerName = 'Acme Inc'; MoreInfoURL = 'https://example.test/p'; CreationTimeUTC = '2026-01-01'; PrimaryPatchCode = '{PC}'; PatchCodes = @('{A}', '{B}'); TargetProductCodes = @('{1}', '{2}', '{3}', '{4}', '{5}', '{6}', '{7}') }; Expect = @('MSP Metadata (MsiPatchMetadata):', '  Post-patch Version:      2.1.0  (parsed from DisplayName)', '  Patch Codes total:       2 (one per target product variant)', '  Target ProductCodes:     7 variant(s)', '    [4] {5}', '    ... (2 more; full list in JSON export)') }
+        @{ Type = 'MSP'; Pkg = @{ InstallerType = 'MSP'; PatchDisplayName = 'Acme Patch (2.1.0)'; TargetProductName = 'Acme'; InferredDisplayVersion = '2.1.0'; Classification = 'Update'; ManufacturerName = 'Acme Inc'; MoreInfoURL = 'https://example.test/p'; CreationTimeUTC = '2026-01-01'; PrimaryPatchCode = '{PC}'; PatchCodes = @('{A}', '{B}'); TargetProductCodes = @('{1}', '{2}', '{3}', '{4}', '{5}', '{6}', '{7}') }; Expect = @('MSP Metadata (MsiPatchMetadata):', '  Post-Patch Version:      2.1.0  (parsed from DisplayName)', '  Patch Codes Total:       2 (one per target product variant)', '  Target ProductCodes:     7 variant(s)', '    [4] {5}', '    ... (2 more; full list in JSON export)') }
         @{ Type = 'Velopack'; Pkg = @{ InstallerType = 'Velopack'; HeaderAvailable = $true; ProductCodeOrEquivalent = 'AcmeApp'; PackageVersion = '3.0.0'; Architecture = 'x64'; MainExe = 'acme.exe'; InstallContext = 'User'; InstallDir = '%LocalAppData%\Acme'; Note = 'A note' }; Expect = @('Package Metadata (Velopack Setup.exe):', '  Package ID:       AcmeApp', '  Main Executable:  acme.exe', '  Note: A note') }
-        @{ Type = 'Squirrel'; Pkg = @{ InstallerType = 'Squirrel'; MarkersFound = @('SquirrelTemp', 'Update.exe'); NupkgReferences = @([pscustomobject]@{ FileName = 'A-1.0-delta.nupkg'; Kind = 'delta' }, [pscustomobject]@{ FileName = 'A-1.0-full.nupkg'; Kind = 'full' }); Confidence = 'High' }; Expect = @('  Markers:       2 found -> SquirrelTemp, Update.exe', '  Embedded nupkg: A-1.0-full.nupkg [full]', '  Other refs:    1 more -> A-1.0-delta.nupkg [delta]', '  Confidence:    High') }
-        @{ Type = 'NSIS'; Pkg = @{ InstallerType = 'NSIS'; HeaderAvailable = $false; Note = 'solid stream' }; Expect = @('Package Metadata (NSIS compiled script):', '  Header:        not decoded (solid stream)') }
-        @{ Type = 'NSIS'; Pkg = @{ InstallerType = 'NSIS'; HeaderAvailable = $true; Compression = 'LZMA'; Solid = $true; Unicode = $true; InstallDir = '$PROGRAMFILES\Acme'; InstallDirWindows = 'C:\Program Files\Acme'; InstallDirCandidates = @('a', 'b'); InstallDirRegKey = 'HKLM\Software\Acme'; UninstallerPath = '$INSTDIR\uninst.exe'; RegistryHive = 'HKLM'; RegistryView = '64'; ShellVarContext = 'all'; InstallContext = 'Machine'; ArpValues = @{ DisplayName = 'x'; Publisher = 'y' }; Note = 'n' }; Expect = @('  Stream:        LZMA solid, Unicode', '  InstallDir:    $PROGRAMFILES\Acme  ->  C:\Program Files\Acme', '  StrCpy INSTDIR: a | b', '  ARP hive:      HKLM (64-bit view)', '  ARP values:    DisplayName, Publisher', '  Note:          n') }
-        @{ Type = 'InnoSetup'; Pkg = @{ InstallerType = 'InnoSetup'; HeaderAvailable = $false; Note = '' }; Expect = @('Package Metadata (Inno Setup compiled [Setup] header):', '  Header:        not decoded') }
-        @{ Type = 'InnoSetup'; Pkg = @{ InstallerType = 'InnoSetup'; HeaderAvailable = $true; DataVersion = '6.2.0'; Compression = 'lzma2'; AppId = '{ID}'; AppName = 'Acme'; AppVersion = '1.0'; ArpDisplayName = 'Acme ARP'; DefaultDirName = '{autopf}\Acme'; InstallDirWindows = 'C:\Program Files\Acme'; PrivilegesRequired = 'admin'; PrivilegesRequiredOverridesAllowed = @('commandline', 'dialog'); ArchitecturesInstallIn64BitMode = 'x64'; Is64BitInstallMode = $true; MinWindowsVersion = '6.1'; RegistryHive = 'HKLM'; RegistryView = '64'; CreateUninstallRegKey = 'no'; Uninstallable = 'no' }; Expect = @('  Setup data:    6.2.0, lzma2', '  AppName:       Acme  (AppVersion 1.0)', '  ARP name:      Acme ARP', '  Privileges:    admin (overrides allowed: commandline, dialog)', '  64-bit mode:   x64 (x64 host installs 64-bit)', '  CreateUninstallRegKey: no', '  Uninstallable: no') }
+        @{ Type = 'Squirrel'; Pkg = @{ InstallerType = 'Squirrel'; MarkersFound = @('SquirrelTemp', 'Update.exe'); NupkgReferences = @([pscustomobject]@{ FileName = 'A-1.0-delta.nupkg'; Kind = 'delta' }, [pscustomobject]@{ FileName = 'A-1.0-full.nupkg'; Kind = 'full' }); Confidence = 'High' }; Expect = @('  Markers:       2 found -> SquirrelTemp, Update.exe', '  Embedded Nupkg: A-1.0-full.nupkg [full]', '  Other Refs:    1 more -> A-1.0-delta.nupkg [delta]', '  Confidence:    High') }
+        @{ Type = 'NSIS'; Pkg = @{ InstallerType = 'NSIS'; HeaderAvailable = $false; Note = 'solid stream' }; Expect = @('Package Metadata (NSIS Compiled Script):', '  Header:        not decoded (solid stream)') }
+        @{ Type = 'NSIS'; Pkg = @{ InstallerType = 'NSIS'; HeaderAvailable = $true; Compression = 'LZMA'; Solid = $true; Unicode = $true; InstallDir = '$PROGRAMFILES\Acme'; InstallDirWindows = 'C:\Program Files\Acme'; InstallDirCandidates = @('a', 'b'); InstallDirRegKey = 'HKLM\Software\Acme'; UninstallerPath = '$INSTDIR\uninst.exe'; RegistryHive = 'HKLM'; RegistryView = '64'; ShellVarContext = 'all'; InstallContext = 'Machine'; ArpValues = @{ DisplayName = 'x'; Publisher = 'y' }; Note = 'n' }; Expect = @('  Stream:        LZMA solid, Unicode', '  InstallDir:    $PROGRAMFILES\Acme  ->  C:\Program Files\Acme', '  StrCpy INSTDIR: a | b', '  ARP Hive:      HKLM (64-bit view)', '  ARP Values:    DisplayName, Publisher', '  Note:          n') }
+        @{ Type = 'InnoSetup'; Pkg = @{ InstallerType = 'InnoSetup'; HeaderAvailable = $false; Note = '' }; Expect = @('Package Metadata (Inno Setup Compiled [Setup] Header):', '  Header:        not decoded') }
+        @{ Type = 'InnoSetup'; Pkg = @{ InstallerType = 'InnoSetup'; HeaderAvailable = $true; DataVersion = '6.2.0'; Compression = 'lzma2'; AppId = '{ID}'; AppName = 'Acme'; AppVersion = '1.0'; ArpDisplayName = 'Acme ARP'; DefaultDirName = '{autopf}\Acme'; InstallDirWindows = 'C:\Program Files\Acme'; PrivilegesRequired = 'admin'; PrivilegesRequiredOverridesAllowed = @('commandline', 'dialog'); ArchitecturesInstallIn64BitMode = 'x64'; Is64BitInstallMode = $true; MinWindowsVersion = '6.1'; RegistryHive = 'HKLM'; RegistryView = '64'; CreateUninstallRegKey = 'no'; Uninstallable = 'no' }; Expect = @('  Setup Data:    6.2.0, lzma2', '  AppName:       Acme  (AppVersion 1.0)', '  ARP Name:      Acme ARP', '  Privileges:    admin (overrides allowed: commandline, dialog)', '  64-Bit Mode:   x64 (x64 host installs 64-bit)', '  CreateUninstallRegKey: no', '  Uninstallable: no') }
         @{ Type = 'Other'; Pkg = @{ InstallerType = 'Other'; DisplayName = 'Generic'; DisplayVersion = '1.0'; Publisher = 'P'; Architecture = 'x64'; ProductCodeOrEquivalent = 'code' }; Expect = @('Package Metadata:', '  DisplayName:   Generic', '  ProductCodeOrEquivalent: code') }
     )
     $script:EmbeddedCases = @(
@@ -82,7 +82,7 @@ Describe 'New-AnalysisSummaryText' {
             ModeVariants = @{ CurrentUser = [pscustomobject]@{ InstallArgs = '/CURRENTUSER'; InstallDirWindows = 'C:\Users\x\Acme'; SilentUninstallCommand = 'unins /S'; UninstallRegistryKey = 'HKCU\Acme'; RegistryView = '32' } }
         }
         $text = New-AnalysisSummaryText -FileInfo $script:FileInfo -InstallerType 'InnoSetup' -PackageMetadata $pkg
-        $text | Should -BeLike '*  Install modes: AllUsers (default), CurrentUser via /CURRENTUSER*'
+        $text | Should -BeLike '*  Install Modes: AllUsers (default), CurrentUser via /CURRENTUSER*'
         $text | Should -BeLike '*    CurrentUser: args /CURRENTUSER  |  folder C:\Users\x\Acme  |  uninstall unins /S  |  key HKCU\Acme (32-bit view)*'
     }
 
@@ -102,7 +102,7 @@ Describe 'New-AnalysisSummaryText' {
         @{ Arch = 'x86'; Expect = '  UninstallRegistryKey:    HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
         @{ Arch = 'x64'; Expect = '  UninstallRegistryKey:    HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
         @{ Arch = 'arm64'; Expect = '  UninstallRegistryKey:    HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
-        @{ Arch = ''; Expect = '  UninstallRegistryKey x86: HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
+        @{ Arch = ''; Expect = '  UninstallRegistryKey (32-Bit): HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
     ) {
         $msp = [pscustomobject]@{ TargetProductName = 'Acme'; TargetProductCodes = @('{T}'); InferredDisplayVersion = '2.1.0'; Classification = 'Update'; SourceFile = 'p.msp'; MoreInfoURL = 'https://example.test' }
         $inner = [pscustomobject]@{ ProductCode = '{INNER}'; ProductVersion = '2.0.0'; MsiArchitecture = $Arch }
@@ -112,9 +112,9 @@ Describe 'New-AnalysisSummaryText' {
         $lines | Should -Contain $Expect
         $lines | Should -Contain '  ProductCode:             {INNER}'
         $lines | Should -Contain '  BaseDisplayVersion:      2.0.0'
-        $lines | Should -Contain '  Patches detected:        2'
+        $lines | Should -Contain '  Patches Detected:        2'
         $lines | Should -Contain '  Source MSP:              p.msp'
-        $lines | Should -Contain '  ARP value match:         DisplayVersion = 2.1.0'
+        $lines | Should -Contain '  ARP Value Match:         DisplayVersion = 2.1.0'
     }
 
     It 'takes the product code of the patch target when there is no inner MSI' {
@@ -288,5 +288,53 @@ Describe 'Find-7ZipPath' {
     It 'does not return a preferred path that does not exist' {
         $found = Find-7ZipPath -PreferredPath 'C:\does\not\exist\7z.exe'
         if ($found) { Test-Path -LiteralPath $found | Should -BeTrue }
+    }
+}
+
+
+# The labels of the text summary and the file dialog are in Title Case. The names that a file, a saved setting or the data
+# of an export holds are not labels. They stay as they were, so a file that an earlier version wrote still reads the same.
+Describe 'Data names stay the same after the Title Case change' {
+    It 'keeps the property names of an exported CSV and an exported HTML report' {
+        $table = New-Object System.Data.DataTable
+        [void]$table.Columns.Add('Section'); [void]$table.Columns.Add('Property'); [void]$table.Columns.Add('Value')
+        [void]$table.Rows.Add('Source', 'FileName', 'setup.exe')
+        [void]$table.Rows.Add('Deployment', 'UninstallCommand.Resolved', 'uninst.exe /S')
+        [void]$table.Rows.Add('PackageMetadata', 'InstallContext', 'Machine')
+        $csv = Join-Path ([System.IO.Path]::GetTempPath()) ('ia-names-' + [guid]::NewGuid().ToString('N') + '.csv')
+        $html = [System.IO.Path]::ChangeExtension($csv, '.html')
+        try {
+            Export-AnalysisReport -DataTable $table -OutputPath $csv
+            $rows = @(Import-Csv -LiteralPath $csv)
+            @($rows | ForEach-Object Property) | Should -Be @('FileName', 'UninstallCommand.Resolved', 'InstallContext')
+            @($rows | ForEach-Object Section) | Should -Be @('Source', 'Deployment', 'PackageMetadata')
+            Export-AnalysisHtml -DataTable $table -OutputPath $html
+            $text = Get-Content -LiteralPath $html -Raw
+            $text | Should -Match '<th>Section</th><th>Property</th><th>Value</th>'
+            $text | Should -Match '<td>FileName</td>'
+        }
+        finally { Remove-Item -LiteralPath $csv, $html -ErrorAction SilentlyContinue }
+    }
+
+    It 'keeps the category names of the Strings view' {
+        $found = Get-InterestingStrings -Path 'C:\does\not\exist\none.exe'
+        @($found.Keys | Sort-Object) | Should -Be @('FilePaths', 'GUIDs', 'InstallerMarkers', 'RegistryPaths', 'URLs', 'VersionStrings')
+    }
+
+    It 'keeps the field names of the Deployment Fields block and the JSON digest' {
+        $text = New-AnalysisSummaryText -FileInfo $script:FileInfo -InstallerType 'MSI' -DeploymentFields $script:Deploy
+        foreach ($name in 'DisplayName:', 'DisplayVersion:', 'Vendor:', 'SilentUninstallString:') { $text | Should -BeLike ('*  {0}*' -f $name) }
+        $o = ConvertTo-DeploymentJson -FileInfo $script:FileInfo -InstallerType 'MSI' -DeploymentFields $script:Deploy | ConvertFrom-Json
+        $o.Application.InstallerType | Should -Be 'MSI'
+        $o.Application.DisplayName | Should -Be 'Acme Tool'
+    }
+
+    It 'writes the Title Case labels of the summary for each package type' {
+        $text = New-AnalysisSummaryText -FileInfo $script:FileInfo -InstallerType 'InnoSetup' -PackageMetadata ([pscustomobject]@{
+                InstallerType = 'InnoSetup'; HeaderAvailable = $true; DataVersion = '6.2.0'; AppName = 'Acme'; RegistryHive = 'HKLM'; RegistryView = '64'; InstallContext = 'Machine' })
+        $text | Should -BeLikeExactly '*Package Metadata (Inno Setup Compiled [[]Setup] Header):*'
+        $text | Should -BeLikeExactly '*  ARP Hive:      HKLM (64-bit view)*'
+        $text | Should -BeLikeExactly '*  Install Context: Machine*'
+        $text | Should -BeLikeExactly '*  Setup Data:    6.2.0*'
     }
 }

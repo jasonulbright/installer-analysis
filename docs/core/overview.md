@@ -6,11 +6,11 @@ The Overview shows the result of the analysis as text that you can copy.
 
 The text has these blocks. A block shows only when the file has data for it.
 
-- **File details**: the type, the architecture, the size, the SHA-256 hash and the Authenticode signature with the signer.
-- **Deployment fields**: `DisplayName`, `DisplayVersion`, `Vendor`, the silent install command, the silent uninstall command and the predicted uninstall registry key, which is the key in Add/Remove Programs.
-- **MSI properties**: the product code, the upgrade code, the version and the manufacturer, for an MSI.
-- **Package metadata**: a block for the detected type, for example the nuspec of a `.nupkg` or the manifest of an MSIX.
-- **Compiled script data**: for NSIS and Inno Setup installers, the data that the compiled script holds, for example the install folder, the uninstall command and the privilege level.
+- **File Details**: the type, the architecture, the size, the SHA-256 hash and the Authenticode signature with the signer.
+- **Deployment Fields**: `DisplayName`, `DisplayVersion`, `Vendor`, the silent install command, the silent uninstall command and the predicted uninstall registry key, which is the key in Add/Remove Programs.
+- **MSI Properties**: the product code, the upgrade code, the version and the manufacturer, for an MSI.
+- **Package Metadata**: a block for the detected type, for example the nuspec of a `.nupkg` or the manifest of an MSIX.
+- **Compiled Script Data**: for NSIS and Inno Setup installers, the data that the compiled script holds, for example the install folder, the uninstall command and the privilege level.
 
 ## When to use it
 

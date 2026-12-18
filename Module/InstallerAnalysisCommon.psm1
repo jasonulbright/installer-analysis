@@ -5972,7 +5972,7 @@ function New-AnalysisSummaryText {
         $lines += ""
         $lines += "Effective Detection Target After the MSP:"
         if ($primaryMsp.TargetProductName) {
-            $lines += "  Patched product:         $($primaryMsp.TargetProductName)"
+            $lines += "  Patched Product:         $($primaryMsp.TargetProductName)"
         }
         $detectionPc = ''
         if ($InnerMsiData -and $InnerMsiData.ProductCode) {
@@ -6004,22 +6004,22 @@ function New-AnalysisSummaryText {
             } elseif ($is64) {
                 $lines += "  UninstallRegistryKey:    HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
             } else {
-                $lines += "  UninstallRegistryKey x86: HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
-                $lines += "  UninstallRegistryKey x64: HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
+                $lines += "  UninstallRegistryKey (32-Bit): HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
+                $lines += "  UninstallRegistryKey (64-Bit): HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
             }
             if ($primaryMsp.InferredDisplayVersion) {
-                $lines += "  ARP value match:         DisplayVersion = $($primaryMsp.InferredDisplayVersion)"
+                $lines += "  ARP Value Match:         DisplayVersion = $($primaryMsp.InferredDisplayVersion)"
             }
         }
         $mspArrCount = @($MspMetadata).Count
         if ($mspArrCount -gt 1) {
-            $lines += "  Patches detected:        $mspArrCount"
+            $lines += "  Patches Detected:        $mspArrCount"
         }
         if ($primaryMsp.PSObject.Properties['SourceFile'] -and $primaryMsp.SourceFile) {
             $lines += "  Source MSP:              $($primaryMsp.SourceFile)"
         }
         if ($primaryMsp.MoreInfoURL) {
-            $lines += "  More info URL:           $($primaryMsp.MoreInfoURL)"
+            $lines += "  More Info URL:           $($primaryMsp.MoreInfoURL)"
         }
     }
 
@@ -6043,7 +6043,7 @@ function New-AnalysisSummaryText {
         # live in the Deployment Fields section directly above.
         switch ($pkgType) {
             { $_ -in 'Chocolatey','NuGet' } {
-                $lines += ""; $lines += "Package Metadata (nuspec):"
+                $lines += ""; $lines += "Package Metadata (Nuspec):"
                 if ($pkg.PSObject.Properties['PackageId'])  { $lines += "  Id:            $($pkg.PackageId)" }
                 if ($pkg.PSObject.Properties['ProjectUrl']) { $lines += "  Project URL:   $($pkg.ProjectUrl)" }
                 if ($pkg.PSObject.Properties['Tags'])        { $lines += "  Tags:          $($pkg.Tags)" }
@@ -6103,7 +6103,7 @@ function New-AnalysisSummaryText {
                 $hasAnyPkg = $true
             }
             { $_ -in 'PsadtV3','PsadtV4' } {
-                $lines += ""; $lines += "Package Metadata (PSAppDeployToolkit $($pkg.ToolkitVariant) header):"
+                $lines += ""; $lines += "Package Metadata (PSAppDeployToolkit $(([string]$pkg.ToolkitVariant).ToUpperInvariant()) Header):"
                 if ($pkg.PSObject.Properties['ToolkitVersion'] -and $pkg.ToolkitVersion) {
                     $lines += "  Toolkit Ver:   $($pkg.ToolkitVersion)"
                 }
@@ -6132,7 +6132,7 @@ function New-AnalysisSummaryText {
                     $lines += "  Target Product:          $($pkg.TargetProductName)"
                 }
                 if ($pkg.PSObject.Properties['InferredDisplayVersion'] -and $pkg.InferredDisplayVersion) {
-                    $lines += "  Post-patch Version:      $($pkg.InferredDisplayVersion)  (parsed from DisplayName)"
+                    $lines += "  Post-Patch Version:      $($pkg.InferredDisplayVersion)  (parsed from DisplayName)"
                 }
                 if ($pkg.PSObject.Properties['Classification'] -and $pkg.Classification) {
                     $lines += "  Classification:          $($pkg.Classification)"
@@ -6141,7 +6141,7 @@ function New-AnalysisSummaryText {
                     $lines += "  Manufacturer:            $($pkg.ManufacturerName)"
                 }
                 if ($pkg.PSObject.Properties['MoreInfoURL'] -and $pkg.MoreInfoURL) {
-                    $lines += "  More info URL:           $($pkg.MoreInfoURL)"
+                    $lines += "  More Info URL:           $($pkg.MoreInfoURL)"
                 }
                 if ($pkg.PSObject.Properties['CreationTimeUTC'] -and $pkg.CreationTimeUTC) {
                     $lines += "  Created (UTC):           $($pkg.CreationTimeUTC)"
@@ -6151,7 +6151,7 @@ function New-AnalysisSummaryText {
                 }
                 if ($pkg.PSObject.Properties['PatchCodes'] -and $pkg.PatchCodes) {
                     $pcCount = @($pkg.PatchCodes).Count
-                    if ($pcCount -gt 1) { $lines += "  Patch Codes total:       $pcCount (one per target product variant)" }
+                    if ($pcCount -gt 1) { $lines += "  Patch Codes Total:       $pcCount (one per target product variant)" }
                 }
                 if ($pkg.PSObject.Properties['TargetProductCodes'] -and $pkg.TargetProductCodes) {
                     $tpcs = @($pkg.TargetProductCodes)
@@ -6198,12 +6198,12 @@ function New-AnalysisSummaryText {
                     if ($refs.Count -gt 0) {
                         $primary = $refs | Where-Object { $_.Kind -eq 'full' } | Select-Object -First 1
                         if (-not $primary) { $primary = $refs[0] }
-                        $lines += "  Embedded nupkg: $($primary.FileName) [$($primary.Kind)]"
+                        $lines += "  Embedded Nupkg: $($primary.FileName) [$($primary.Kind)]"
                         if ($refs.Count -gt 1) {
                             $extras = ($refs | Where-Object { $_.FileName -ne $primary.FileName } |
                                       Select-Object -First 5 |
                                       ForEach-Object { "$($_.FileName) [$($_.Kind)]" })
-                            $lines += "  Other refs:    $($refs.Count - 1) more -> $($extras -join ', ')"
+                            $lines += "  Other Refs:    $($refs.Count - 1) more -> $($extras -join ', ')"
                         }
                     }
                 }
@@ -6213,7 +6213,7 @@ function New-AnalysisSummaryText {
                 $hasAnyPkg = $true
             }
             'NSIS' {
-                $lines += ""; $lines += "Package Metadata (NSIS compiled script):"
+                $lines += ""; $lines += "Package Metadata (NSIS Compiled Script):"
                 if (-not $pkg.HeaderAvailable) {
                     $lines += "  Header:        not decoded$(if ($pkg.Note) { " ($($pkg.Note))" })"
                 }
@@ -6226,45 +6226,45 @@ function New-AnalysisSummaryText {
                     }
                     if ($pkg.InstallDirRegKey)  { $lines += "  InstallDirRegKey: $($pkg.InstallDirRegKey)" }
                     if ($pkg.UninstallerPath)   { $lines += "  Uninstaller:   $($pkg.UninstallerPath)$(if ($pkg.UninstallerPathWindows -and $pkg.UninstallerPathWindows -ne $pkg.UninstallerPath) { "  ->  $($pkg.UninstallerPathWindows)" })" }
-                    if ($pkg.RegistryHive)      { $lines += "  ARP hive:      $($pkg.RegistryHive)$(if ($pkg.RegistryView) { " ($($pkg.RegistryView)-bit view)" })" }
+                    if ($pkg.RegistryHive)      { $lines += "  ARP Hive:      $($pkg.RegistryHive)$(if ($pkg.RegistryView) { " ($($pkg.RegistryView)-bit view)" })" }
                     $lines += "  ShellVarContext: $($pkg.ShellVarContext)"
-                    if ($pkg.InstallContext)    { $lines += "  Install context: $($pkg.InstallContext)" }
+                    if ($pkg.InstallContext)    { $lines += "  Install Context: $($pkg.InstallContext)" }
                     if ($pkg.PSObject.Properties['InstallModes'] -and @($pkg.InstallModes).Count -gt 1) {
                         $modeText = @($pkg.InstallModes | ForEach-Object { if ($_ -eq $pkg.InstallMode) { $_ + ' (default)' } elseif ($_ -eq 'AllUsers') { $_ + ' via ' + $pkg.AllUsersSwitch } else { $_ + ' via ' + $pkg.CurrentUserSwitch } }) -join ', '
-                        $lines += "  Install modes: $modeText"
+                        $lines += "  Install Modes: $modeText"
                         $lines += Format-InstallModeBranchLines -PackageMetadata $pkg
                     }
                     if ($pkg.ArpValues -and $pkg.ArpValues.Count -gt 0) {
                         $arpNames = @($pkg.ArpValues.Keys | Sort-Object)
-                        $lines += "  ARP values:    $($arpNames -join ', ')"
+                        $lines += "  ARP Values:    $($arpNames -join ', ')"
                     }
                     if ($pkg.Note) { $lines += "  Note:          $($pkg.Note)" }
                 }
                 $hasAnyPkg = $true
             }
             'InnoSetup' {
-                $lines += ""; $lines += "Package Metadata (Inno Setup compiled [Setup] header):"
+                $lines += ""; $lines += "Package Metadata (Inno Setup Compiled [Setup] Header):"
                 if (-not $pkg.HeaderAvailable) {
                     $lines += "  Header:        not decoded$(if ($pkg.Note) { " ($($pkg.Note))" })"
                 }
                 else {
-                    $lines += "  Setup data:    $($pkg.DataVersion)$(if ($pkg.Compression) { ", $($pkg.Compression)" })"
+                    $lines += "  Setup Data:    $($pkg.DataVersion)$(if ($pkg.Compression) { ", $($pkg.Compression)" })"
                     if ($pkg.AppId)             { $lines += "  AppId:         $($pkg.AppId)" }
                     if ($pkg.AppName)           { $lines += "  AppName:       $($pkg.AppName)$(if ($pkg.AppVersion) { "  (AppVersion $($pkg.AppVersion))" })" }
-                    if ($pkg.ArpDisplayName -and $pkg.ArpDisplayName -ne $pkg.AppName) { $lines += "  ARP name:      $($pkg.ArpDisplayName)" }
+                    if ($pkg.ArpDisplayName -and $pkg.ArpDisplayName -ne $pkg.AppName) { $lines += "  ARP Name:      $($pkg.ArpDisplayName)" }
                     if ($pkg.DefaultDirName)    { $lines += "  DefaultDirName: $($pkg.DefaultDirName)$(if ($pkg.InstallDirWindows -and $pkg.InstallDirWindows -ne $pkg.DefaultDirName) { "  ->  $($pkg.InstallDirWindows)" })" }
                     if ($pkg.UninstallerPath)   { $lines += "  Uninstaller:   $($pkg.UninstallerPath)$(if ($pkg.UninstallerPathWindows -and $pkg.UninstallerPathWindows -ne $pkg.UninstallerPath) { "  ->  $($pkg.UninstallerPathWindows)" })" }
                     if ($pkg.PrivilegesRequired) {
                         $overrides = @($pkg.PrivilegesRequiredOverridesAllowed)
                         $lines += "  Privileges:    $($pkg.PrivilegesRequired)$(if ($overrides.Count -gt 0) { " (overrides allowed: $($overrides -join ', '))" })"
                     }
-                    $lines += "  64-bit mode:   $(if ($pkg.ArchitecturesInstallIn64BitMode) { $pkg.ArchitecturesInstallIn64BitMode } else { 'no' })$(if ($pkg.Is64BitInstallMode) { ' (x64 host installs 64-bit)' })"
+                    $lines += "  64-Bit Mode:   $(if ($pkg.ArchitecturesInstallIn64BitMode) { $pkg.ArchitecturesInstallIn64BitMode } else { 'no' })$(if ($pkg.Is64BitInstallMode) { ' (x64 host installs 64-bit)' })"
                     if ($pkg.MinWindowsVersion) { $lines += "  MinVersion:    $($pkg.MinWindowsVersion)" }
-                    if ($pkg.RegistryHive)      { $lines += "  ARP hive:      $($pkg.RegistryHive)$(if ($pkg.RegistryView) { " ($($pkg.RegistryView)-bit view)" })" }
-                    if ($pkg.InstallContext)    { $lines += "  Install context: $($pkg.InstallContext)" }
+                    if ($pkg.RegistryHive)      { $lines += "  ARP Hive:      $($pkg.RegistryHive)$(if ($pkg.RegistryView) { " ($($pkg.RegistryView)-bit view)" })" }
+                    if ($pkg.InstallContext)    { $lines += "  Install Context: $($pkg.InstallContext)" }
                     if ($pkg.PSObject.Properties['InstallModes'] -and @($pkg.InstallModes).Count -gt 1) {
                         $modeText = @($pkg.InstallModes | ForEach-Object { if ($_ -eq $pkg.InstallMode) { $_ + ' (default)' } elseif ($_ -eq 'AllUsers') { $_ + ' via ' + $pkg.AllUsersSwitch } else { $_ + ' via ' + $pkg.CurrentUserSwitch } }) -join ', '
-                        $lines += "  Install modes: $modeText"
+                        $lines += "  Install Modes: $modeText"
                         $lines += Format-InstallModeBranchLines -PackageMetadata $pkg
                     }
                     if ($pkg.CreateUninstallRegKey -and $pkg.CreateUninstallRegKey -notmatch '^(?i)yes$') { $lines += "  CreateUninstallRegKey: $($pkg.CreateUninstallRegKey)" }
