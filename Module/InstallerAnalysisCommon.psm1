@@ -6004,8 +6004,8 @@ function New-AnalysisSummaryText {
             } elseif ($is64) {
                 $lines += "  UninstallRegistryKey:    HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
             } else {
-                $lines += "  UninstallRegistryKey x86: HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
-                $lines += "  UninstallRegistryKey x64: HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
+                $lines += "  UninstallRegistryKey (32-Bit): HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
+                $lines += "  UninstallRegistryKey (64-Bit): HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$detectionPc"
             }
             if ($primaryMsp.InferredDisplayVersion) {
                 $lines += "  ARP Value Match:         DisplayVersion = $($primaryMsp.InferredDisplayVersion)"

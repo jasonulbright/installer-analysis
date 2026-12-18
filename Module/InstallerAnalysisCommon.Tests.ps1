@@ -2985,8 +2985,8 @@ Describe 'New-AnalysisSummaryText renders Effective Detection Target After the M
             -FileInfo $tFi -InstallerType '7zSFX' `
             -DeploymentFields ([PSCustomObject]@{ DisplayName='X'; DisplayVersion='1'; Vendor='Y'; SilentUninstallString='' }) `
             -MspMetadata @($mspWithVer)
-        $text | Should -Match 'UninstallRegistryKey x86:.*WOW6432Node'
-        $text | Should -Match 'UninstallRegistryKey x64:.*\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+        $text | Should -Match 'UninstallRegistryKey \(32-Bit\):.*WOW6432Node'
+        $text | Should -Match 'UninstallRegistryKey \(64-Bit\):.*\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
     }
 
     # Variant: when InnerMsiData IS supplied with an explicit x64 arch, only

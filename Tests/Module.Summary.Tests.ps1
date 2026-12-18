@@ -102,7 +102,7 @@ Describe 'New-AnalysisSummaryText' {
         @{ Arch = 'x86'; Expect = '  UninstallRegistryKey:    HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
         @{ Arch = 'x64'; Expect = '  UninstallRegistryKey:    HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
         @{ Arch = 'arm64'; Expect = '  UninstallRegistryKey:    HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
-        @{ Arch = ''; Expect = '  UninstallRegistryKey x86: HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
+        @{ Arch = ''; Expect = '  UninstallRegistryKey (32-Bit): HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNER}' }
     ) {
         $msp = [pscustomobject]@{ TargetProductName = 'Acme'; TargetProductCodes = @('{T}'); InferredDisplayVersion = '2.1.0'; Classification = 'Update'; SourceFile = 'p.msp'; MoreInfoURL = 'https://example.test' }
         $inner = [pscustomobject]@{ ProductCode = '{INNER}'; ProductVersion = '2.0.0'; MsiArchitecture = $Arch }
