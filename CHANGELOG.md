@@ -2,9 +2,14 @@
 
 ## [Unreleased]
 
+## [2026.12.19.0041] - 2026-12-19
+
+## Summary labels and file type names use Title Case
+
 ### Changed
 
-- Write the labels of the text summary, the names of the file type filters and the names of the guide blocks in Title Case. Saved settings and the names in the CSV, HTML and JSON exports do not change.
+- Write the text summary labels, file type filter names and guide block names in Title Case.
+- Update the shared library.
 
 ## [2026.12.14.0040] - 2026-12-14
 
