@@ -67,6 +67,7 @@ function New-GridFixture {
         $installer = Join-Path $work 'setup.exe'
         [System.IO.File]::WriteAllText($installer, 'not a real archive')
         Set-FakeSevenZipBehavior @{ FAKE7Z_STDOUT = $listing }
+        Mock -ModuleName InstallerAnalysisCommon Test-SevenZipTrust { [pscustomobject]@{ Trusted = $true; Reason = '' } }
         try { $script:LastPayload = @(Get-PayloadContents -Path $installer -SevenZipPath $fake) }
         finally { Set-FakeSevenZipBehavior }
         $script:LastEmbedded = Get-EmbeddedInstallers -Payload $script:LastPayload -Type 'WixBurn'

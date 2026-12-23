@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Refuse a zip entry longer than 4 MB when reading text of a package.
+- Refuse XML with a DTD in package manifests and in the window files.
+- Stop 7-Zip after a time limit or an output limit, with its child processes.
+- Close the input of 7-Zip so that a password prompt cannot wait forever.
+- Stop searching the PATH for 7z.exe. Use Program Files or the Options path.
+- Check the file version and signature of 7z.exe before the first start.
+- Give the name of an entry to 7-Zip in a list file. Refuse a quote or control character.
+
 ## [2026.12.19.0041] - 2026-12-19
 
 ## Summary labels and file type names use Title Case

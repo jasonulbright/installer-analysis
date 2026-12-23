@@ -422,12 +422,13 @@ Describe 'Invoke-FileBrowserExtract' {
         [string]$script:progressOverlay.Visibility | Should -Be 'Collapsed'
     }
 
-    It 'prefers the 7-Zip path of the preferences when the file exists' {
+    It 'gives the 7-Zip path of the preferences to Find-7ZipPath, which checks the file' {
         $global:Prefs['SevenZipPath'] = (Get-Command powershell.exe).Source
         $expected = $global:Prefs['SevenZipPath']
+        Mock Find-7ZipPath { $PreferredPath }
         Invoke-FileBrowserExtract -Names @('a.txt') -Target 'D:\Out' -What 'Selected'
+        Should -Invoke Find-7ZipPath -Times 1 -Exactly -ParameterFilter { $PreferredPath -eq $expected }
         Should -Invoke Expand-InstallerEntries -Times 1 -Exactly -ParameterFilter { $SevenZipPath -eq $expected }
-        Should -Invoke Find-7ZipPath -Times 0 -Exactly
     }
 
     It 'reports the exit code when 7-Zip does not finish with 0' {
@@ -528,10 +529,10 @@ Describe 'Temp folders' {
 }
 
 Describe 'Resolve-SevenZipPath and Invoke-7zExtractSingle' {
-    It 'takes the path of the preferences when the file exists, else looks it up' {
-        $global:Prefs['SevenZipPath'] = (Get-Command powershell.exe).Source
-        Resolve-SevenZipPath | Should -Be $global:Prefs['SevenZipPath']
-        Mock Find-7ZipPath { 'C:\found\7z.exe' }
+    It 'gives the path of the preferences to Find-7ZipPath and returns what it returns' {
+        Mock Find-7ZipPath { if ($PreferredPath -eq 'C:\prefs\7z.exe') { 'C:\prefs\7z.exe' } else { 'C:\found\7z.exe' } }
+        $global:Prefs['SevenZipPath'] = 'C:\prefs\7z.exe'
+        Resolve-SevenZipPath | Should -Be 'C:\prefs\7z.exe'
         $global:Prefs['SevenZipPath'] = 'C:\does\not\exist\7z.exe'
         Resolve-SevenZipPath | Should -Be 'C:\found\7z.exe'
     }

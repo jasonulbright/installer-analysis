@@ -1388,7 +1388,10 @@ Describe 'Find-7ZipPath' {
         if ($path) { Test-Path -LiteralPath $path | Should -BeTrue }
     }
 
-    It 'uses preferred path when provided' {
+    It 'uses preferred path when provided and it passes the check' {
+        InModuleScope InstallerAnalysisCommon { $script:SevenZipTrustCache.Clear() }
+        Mock -ModuleName InstallerAnalysisCommon Get-AuthenticodeSignature { [pscustomobject]@{ Status = 'Valid' } }
+        Mock -ModuleName InstallerAnalysisCommon Get-IaFileVersionInfo { [pscustomobject]@{ FileVersion = '24.08' } }
         $fakePath = Join-Path $TestDrive '7z.exe'
         Set-Content -LiteralPath $fakePath -Value 'fake'
         $result = Find-7ZipPath -PreferredPath $fakePath
