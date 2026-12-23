@@ -46,6 +46,8 @@ $script:HarnessBootstrap = {
         [void][System.Reflection.Assembly]::LoadFrom((Join-Path $Root "Lib\$dll"))
     }
     Import-Module (Join-Path $Root 'Lib\SuiteCommon\SuiteCommon.psd1') -Global -DisableNameChecking
+    # The start script functions that the dialog tests copy call ConvertTo-IaSafeXml and other module functions.
+    Import-Module (Join-Path $Root 'Module\InstallerAnalysisCommon.psd1') -Global -DisableNameChecking
 
     function Open-TestWindow {
         param([string]$XamlPath, [bool]$Dark = $true, [double]$Width = 0, [double]$Height = 0, [string]$PopulateScript = '')

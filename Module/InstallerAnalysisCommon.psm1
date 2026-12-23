@@ -5212,7 +5212,8 @@ function Invoke-SevenZipBounded {
         if ($StdOutFile) { $sink = New-Object System.IO.FileStream($StdOutFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read) }
         $process = [System.Diagnostics.Process]::Start($startInfo)
         if ($null -eq $process) { throw 'The 7-Zip process did not start.' }
-        $process.StandardInput.Close()
+        # Close the raw stream, not the writer: closing the writer can send the encoding preamble (a byte order mark) as input.
+        $process.StandardInput.BaseStream.Close()
 
         $outStream = $process.StandardOutput.BaseStream
         $errStream = $process.StandardError.BaseStream
