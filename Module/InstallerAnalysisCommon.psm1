@@ -5123,7 +5123,12 @@ function script:Test-SevenZipTrust {
     $versionText = ''
     try { $versionText = [string](Get-IaFileVersionInfo -Path $full).FileVersion } catch { $versionText = '' }
     $parsed = $null
-    if ($versionText -match '^\s*(\d+(\.\d+){0,3})') { $parsed = [version]$Matches[1] }
+    if ($versionText -match '^\s*(\d+(\.\d+){0,3})') {
+        $versionPart = $Matches[1]
+        # [version] needs at least two parts: '23' becomes '23.0'. A number that is too large gives no version.
+        if ($versionPart -notmatch '\.') { $versionPart += '.0' }
+        try { $parsed = [version]$versionPart } catch { $parsed = $null }
+    }
     if (-not $parsed) { $trusted = $false; $reason = 'The file has no readable file version.' }
     elseif ($parsed -lt $script:SevenZipMinimumVersion) { $trusted = $false; $reason = ('The file version {0} is older than {1}.' -f $versionText.Trim(), $script:SevenZipMinimumVersion) }
 
@@ -5185,6 +5190,10 @@ function Invoke-SevenZipBounded {
         [long]$MaxOutputBytes = 67108864,
         $State
     )
+
+    # The file is checked here too, so that a caller that passes its own path is checked before the first start.
+    $trust = Test-SevenZipTrust -Path $SevenZipPath
+    if (-not $trust.Trusted) { throw ("7-Zip at '{0}' is not used: {1}" -f $SevenZipPath, $trust.Reason) }
 
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $SevenZipPath
@@ -5637,7 +5646,8 @@ function Expand-PayloadEntry {
     $listFile = Join-Path ([System.IO.Path]::GetTempPath()) ('ia-entry-' + [guid]::NewGuid().ToString('N') + '.txt')
     try {
         [System.IO.File]::WriteAllLines($listFile, [string[]]@($includeName), (New-Object System.Text.UTF8Encoding($false)))
-        $arglist = @('e', $ArchivePath, ('-o' + $OutputDir), ('-i@' + $listFile), '-scsUTF-8', '-spd', '-y')
+        # -r stays, as in the old call: a name without a folder part still matches an entry in a folder.
+        $arglist = @('e', $ArchivePath, ('-o' + $OutputDir), ('-i@' + $listFile), '-scsUTF-8', '-spd', '-y', '-r')
         $code = Invoke-SevenZipProcess -SevenZipPath $SevenZipPath -ArgumentList $arglist -State $State
     }
     finally { Remove-Item -LiteralPath $listFile -Force -ErrorAction SilentlyContinue }
@@ -5651,6 +5661,17 @@ function Expand-PayloadEntry {
                     Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
                     if (Test-Path -LiteralPath $f.FullName) { Write-Log ('The partial file could not be removed: {0}' -f $f.FullName) -Level WARN }
                 }
+            }
+        }
+        return $null
+    }
+    if ($code -eq -1) {
+        # 7-Zip was stopped (time limit or output limit): a partial file must not be read later as a complete one.
+        # Only files that this call added are removed.
+        foreach ($f in @(Get-ChildItem -LiteralPath $OutputDir -File -ErrorAction SilentlyContinue)) {
+            if (-not $existingBefore.ContainsKey($f.FullName)) {
+                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+                if (Test-Path -LiteralPath $f.FullName) { Write-Log ('The partial file could not be removed: {0}' -f $f.FullName) -Level WARN }
             }
         }
         return $null

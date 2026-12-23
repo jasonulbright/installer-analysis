@@ -11,6 +11,8 @@ BeforeAll {
     $script:Fake = New-FakeSevenZip -Directory (Join-Path $script:Work 'tool')
     $script:Archive = Join-Path $script:Work 'setup file.exe'
     [System.IO.File]::WriteAllText($script:Archive, 'not a real archive')
+    # The fake tools here are not 7z.exe: the trust check of 7-Zip has its own tests (Module.Hardening.Tests.ps1).
+        Mock -ModuleName InstallerAnalysisCommon Test-SevenZipTrust { [pscustomobject]@{ Trusted = $true; Reason = '' } }
 }
 
 AfterAll {

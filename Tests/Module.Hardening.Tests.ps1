@@ -120,6 +120,11 @@ Describe 'ConvertTo-IaSafeXml and the readers of package files (G2-04)' {
 }
 
 Describe 'Invoke-SevenZipBounded (G2-05)' {
+    BeforeAll {
+        # powershell.exe and the fake tool stand in for 7z.exe: the trust check has its own tests below.
+        Mock -ModuleName InstallerAnalysisCommon Test-SevenZipTrust { [pscustomobject]@{ Trusted = $true; Reason = '' } }
+    }
+
     It 'returns the exit code and keeps the output in the file' {
         $out = Join-Path $script:Work 'bounded-out.txt'
         $code = Invoke-SevenZipBounded -SevenZipPath $script:PowerShellExe -ArgumentList @('-NoProfile', '-Command', 'Write-Output hello-bounded; exit 3') -StdOutFile $out -TimeoutSec 60
@@ -308,6 +313,9 @@ Describe 'Find-7ZipPath does not use the PATH and checks the file (G2-14)' {
 }
 
 Describe 'Expand-PayloadEntry passes the entry name in a list file (G2-15)' {
+    BeforeAll {
+        Mock -ModuleName InstallerAnalysisCommon Test-SevenZipTrust { [pscustomobject]@{ Trusted = $true; Reason = '' } }
+    }
     BeforeEach {
         Set-FakeSevenZipBehavior
         $script:Out = Join-Path $script:Work ('entry ' + [guid]::NewGuid().ToString('N'))
@@ -345,5 +353,89 @@ Describe 'Expand-PayloadEntry passes the entry name in a list file (G2-15)' {
         Set-FakeSevenZipBehavior @{ FAKE7Z_LISTCOPY = $copy }
         $null = Expand-InstallerEntries -Path $script:Archive -EntryName @('good.msi', "bad`nname.msi") -OutputPath $script:Out -SevenZipPath $script:Fake
         @(Get-Content -LiteralPath $copy) | Should -Be @('good.msi')
+    }
+}
+
+Describe 'Expand-PayloadEntry keeps the behavior for nested entries and stopped runs (Q-276 review)' {
+    BeforeAll {
+        Mock -ModuleName InstallerAnalysisCommon Test-SevenZipTrust { [pscustomobject]@{ Trusted = $true; Reason = '' } }
+    }
+    BeforeEach {
+        Set-FakeSevenZipBehavior
+        $script:Out = Join-Path $script:Work ('nested ' + [guid]::NewGuid().ToString('N'))
+        $script:Log = Join-Path $script:Work ('nlog-' + [guid]::NewGuid().ToString('N') + '.txt')
+    }
+    AfterEach { Set-FakeSevenZipBehavior }
+
+    It 'passes the full path of a nested entry in the list file, with -r as before' {
+        $copy = Join-Path $script:Work ('nlist-' + [guid]::NewGuid().ToString('N') + '.txt')
+        Set-FakeSevenZipBehavior @{ FAKE7Z_LOG = $script:Log; FAKE7Z_LISTCOPY = $copy; FAKE7Z_WRITE = 'inner.msi' }
+        Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'sub\deep\inner.msi' -OutputDir $script:Out | Should -Be (Join-Path $script:Out 'inner.msi')
+        (Get-Content -LiteralPath $copy -Raw).Trim() | Should -Be 'sub\deep\inner.msi'
+        (Get-Content -LiteralPath $script:Log -Raw) | Should -Match '"-r"'
+    }
+
+    It 'removes the files that a stopped run added and keeps the files that were there' {
+        New-Item -ItemType Directory -Path $script:Out -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:Out 'old.txt') -Value 'earlier'
+        Mock -ModuleName InstallerAnalysisCommon Invoke-SevenZipProcess {
+            Set-Content -LiteralPath (Join-Path $global:IaHardStopOut 'inner.msi') -Value 'partial'
+            -1
+        }
+        $global:IaHardStopOut = $script:Out
+        try {
+            Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'inner.msi' -OutputDir $script:Out | Should -BeNullOrEmpty
+            @(Get-ChildItem -LiteralPath $script:Out | ForEach-Object { $_.Name }) | Should -Be @('old.txt')
+        }
+        finally { Remove-Variable -Name IaHardStopOut -Scope Global -ErrorAction SilentlyContinue }
+    }
+}
+
+Describe 'The trust check runs inside Invoke-SevenZipBounded and never throws on a version (Q-276 review)' {
+    BeforeEach {
+        InModuleScope InstallerAnalysisCommon { $script:SevenZipTrustCache.Clear() }
+        Mock -ModuleName InstallerAnalysisCommon Get-SevenZipProgramFilesRoot { 'C:\NoSuchProgramFiles' }
+        Mock -ModuleName InstallerAnalysisCommon Get-AuthenticodeSignature { [pscustomobject]@{ Status = 'Valid' } }
+        Mock -ModuleName InstallerAnalysisCommon Write-Log {}
+        $script:Elsewhere = Join-Path $script:Work ('trust-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $script:Elsewhere -Force | Out-Null
+    }
+
+    It 'refuses to start an unsigned 7z.exe outside Program Files that a caller passes' {
+        Mock -ModuleName InstallerAnalysisCommon Get-AuthenticodeSignature { [pscustomobject]@{ Status = 'NotSigned' } }
+        Mock -ModuleName InstallerAnalysisCommon Get-IaFileVersionInfo { [pscustomobject]@{ FileVersion = '24.08' } }
+        $exe = Join-Path $script:Elsewhere '7z.exe'
+        Copy-Item -LiteralPath $script:PowerShellExe -Destination $exe
+        { Invoke-SevenZipBounded -SevenZipPath $exe -ArgumentList @('-NoProfile', '-Command', 'exit 0') -TimeoutSec 30 } | Should -Throw '*is not used*'
+    }
+
+    It 'refuses a program that is not named 7z.exe' {
+        { Invoke-SevenZipBounded -SevenZipPath $script:PowerShellExe -ArgumentList @('-NoProfile', '-Command', 'exit 0') -TimeoutSec 30 } | Should -Throw '*is not used*'
+    }
+
+    It 'starts a signed 7z.exe' {
+        Mock -ModuleName InstallerAnalysisCommon Get-IaFileVersionInfo { [pscustomobject]@{ FileVersion = '24.08' } }
+        $exe = Join-Path $script:Elsewhere '7z.exe'
+        Copy-Item -LiteralPath $script:PowerShellExe -Destination $exe
+        Invoke-SevenZipBounded -SevenZipPath $exe -ArgumentList @('-NoProfile', '-Command', 'exit 4') -TimeoutSec 60 | Should -Be 4
+    }
+
+    It 'handles the file version <Version> without a throw' -ForEach @(
+        @{ Version = '23'; Trusted = $true }
+        @{ Version = '23.01'; Trusted = $true }
+        @{ Version = '18.05'; Trusted = $false }
+        @{ Version = 'garbage'; Trusted = $false }
+        @{ Version = ''; Trusted = $false }
+        @{ Version = '99999999999.1'; Trusted = $false }
+    ) {
+        $global:IaHardVersion = $Version
+        Mock -ModuleName InstallerAnalysisCommon Get-IaFileVersionInfo { [pscustomobject]@{ FileVersion = $global:IaHardVersion } }
+        $exe = Join-Path $script:Elsewhere '7z.exe'
+        Set-Content -LiteralPath $exe -Value 'fake'
+        try {
+            $found = Find-7ZipPath -PreferredPath $exe
+            if ($Trusted) { $found | Should -Be $exe } else { $found | Should -BeNullOrEmpty }
+        }
+        finally { Remove-Variable -Name IaHardVersion -Scope Global -ErrorAction SilentlyContinue }
     }
 }
