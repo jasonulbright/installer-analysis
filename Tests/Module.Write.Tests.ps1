@@ -33,11 +33,11 @@ Describe 'Expand-InstallerPayload' {
         Test-Path -LiteralPath (Join-Path $script:Out 'a.txt') | Should -BeTrue
     }
 
-    It 'passes the archive path and the output folder as one quoted argument each, also with spaces' {
+    It 'passes each argument as one quoted argument, also with spaces' {
         Set-FakeSevenZipBehavior @{ FAKE7Z_LOG = $script:Log }
         $null = Expand-InstallerPayload -Path $script:Archive -OutputPath $script:Out -SevenZipPath $script:Fake
         $line = Get-Content -LiteralPath $script:Log -Raw
-        $line | Should -BeLike ('x "{0}" -o"{1}" -y*' -f $script:Archive, $script:Out)
+        $line | Should -BeLike ('"x" "{0}" "-o{1}" "-y"*' -f $script:Archive, $script:Out)
     }
 
     It 'returns nothing when 7-Zip exits with a fatal error (exit code <Code>)' -ForEach @(
@@ -120,11 +120,16 @@ Describe 'Expand-PayloadEntry' {
         $r | Should -Be (Join-Path $script:Out 'inner.msi')
     }
 
-    It 'quotes the include filter so that a name with spaces stays one argument' {
+    It 'passes the name in a list file so that a name with spaces stays one entry' {
         $log = Join-Path $script:Work 'entry-log.txt'
-        Set-FakeSevenZipBehavior @{ FAKE7Z_LOG = $log; FAKE7Z_WRITE = 'my inner.msi' }
+        $copy = Join-Path $script:Work 'entry-list-copy.txt'
+        Set-FakeSevenZipBehavior @{ FAKE7Z_LOG = $log; FAKE7Z_LISTCOPY = $copy; FAKE7Z_WRITE = 'my inner.msi' }
         $null = Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'dir\my inner.msi' -OutputDir $script:Out
-        (Get-Content -LiteralPath $log -Raw) | Should -BeLike '*"-i!dir\my inner.msi"*'
+        $line = Get-Content -LiteralPath $log -Raw
+        $line | Should -BeLike '*"-i@*'
+        $line | Should -Not -BeLike '*-i!*'
+        $line | Should -BeLike '*"-spd"*'
+        (Get-Content -LiteralPath $copy -Raw).Trim() | Should -Be 'dir\my inner.msi'
     }
 
     It 'strips the angle brackets of a synthetic name and the folder part when it looks for the file' {

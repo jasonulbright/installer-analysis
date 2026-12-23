@@ -19,6 +19,7 @@
         'Test-IsZipFile'
         'Test-ZipEntryExists'
         'Get-ZipEntryText'
+        'ConvertTo-IaSafeXml'
         'Get-ZipRootEntryByPattern'
 
         # MSI / MSP Analysis
@@ -56,6 +57,7 @@
 
         # Payload Extraction
         'Find-7ZipPath'
+        'Invoke-SevenZipBounded'
         'Get-PayloadContents'
         'Get-EmbeddedInstallers'
         'Expand-PayloadEntry'

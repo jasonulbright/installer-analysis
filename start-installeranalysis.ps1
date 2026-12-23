@@ -141,7 +141,7 @@ $xamlPath = Join-Path $PSScriptRoot 'MainWindow.xaml'
 if (-not (Test-Path -LiteralPath $xamlPath)) {
     throw "MainWindow.xaml not found at: $xamlPath"
 }
-[xml]$xaml = Get-Content -LiteralPath $xamlPath -Raw
+$xaml = ConvertTo-IaSafeXml -Text (Get-Content -LiteralPath $xamlPath -Raw)
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [System.Windows.Markup.XamlReader]::Load($reader)
 
@@ -714,8 +714,7 @@ function Invoke-FileBrowserExtract {
 
     if (-not $Names -or $Names.Count -eq 0) { Add-LogLine ('Extract {0}: nothing selected.' -f $What); return }
     if (-not $script:LastFileInfo) { Add-LogLine ('Extract {0}: no analysis result yet.' -f $What); return }
-    $sevenZip = $global:Prefs['SevenZipPath']
-    if (-not $sevenZip -or -not (Test-Path -LiteralPath $sevenZip)) { $sevenZip = Find-7ZipPath }
+    $sevenZip = Resolve-SevenZipPath
     if (-not $sevenZip) { Add-LogLine ('Extract {0}: 7z.exe not found.' -f $What); return }
 
     $owned = Test-OwnedTempFolder -Path $Target
@@ -842,9 +841,8 @@ function Get-DrillTempDir {
 function Resolve-SevenZipPath {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Pure resolver; falls back to Find-7ZipPath if prefs unset.')]
     param()
-    $sz = $global:Prefs['SevenZipPath']
-    if (-not $sz -or -not (Test-Path -LiteralPath $sz)) { $sz = Find-7ZipPath }
-    return $sz
+    # Find-7ZipPath checks the file of the options (file version and signature) and falls back to Program Files.
+    return (Find-7ZipPath -PreferredPath $global:Prefs['SevenZipPath'])
 }
 
 function Invoke-SevenZipWork {
@@ -1217,8 +1215,7 @@ function Invoke-AnalysisPipeline {
 
     # Resolve 7-Zip path on the UI thread (it touches $global:Prefs); pass into
     # the runspace as a literal so the runspace doesn't need to read prefs.
-    $sevenZip = $global:Prefs['SevenZipPath']
-    if (-not $sevenZip -or -not (Test-Path -LiteralPath $sevenZip)) { $sevenZip = Find-7ZipPath }
+    $sevenZip = Resolve-SevenZipPath
 
     $script:BgPowerShell = [powershell]::Create()
     $script:BgPowerShell.Runspace = $script:BgRunspace
@@ -1817,7 +1814,7 @@ function Show-InstallerAnalysisOptions {
 </Controls:MetroWindow>
 '@
 
-    [xml]$xml = $dlgXaml
+    $xml = ConvertTo-IaSafeXml -Text $dlgXaml
     $xmlReader = New-Object System.Xml.XmlNodeReader $xml
     $dlg    = [System.Windows.Markup.XamlReader]::Load($xmlReader)
     Install-TitleBarDragFallback -Window $dlg
@@ -2100,8 +2097,7 @@ function Invoke-PayloadExtractAll {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Extracts to a folder the user picked; the caller confirms a non-empty target.')]
     param([Parameter(Mandatory)][string]$Target)
 
-    $sevenZip = $global:Prefs['SevenZipPath']
-    if (-not $sevenZip -or -not (Test-Path -LiteralPath $sevenZip)) { $sevenZip = Find-7ZipPath }
+    $sevenZip = Resolve-SevenZipPath
     if (-not $sevenZip) {
         Add-LogLine 'Extract Payload: 7z.exe not found.'
         return

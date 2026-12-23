@@ -281,8 +281,16 @@ Describe 'Get-InstallerRegistrySettings' {
 }
 
 Describe 'Find-7ZipPath' {
-    It 'returns the preferred path when it exists' {
-        Find-7ZipPath -PreferredPath (Get-Command powershell.exe).Source | Should -Be (Get-Command powershell.exe).Source
+    BeforeEach {
+        InModuleScope InstallerAnalysisCommon { $script:SevenZipTrustCache.Clear() }
+    }
+
+    It 'returns the preferred path when it exists and passes the check' {
+        Mock -ModuleName InstallerAnalysisCommon Get-AuthenticodeSignature { [pscustomobject]@{ Status = 'Valid' } }
+        Mock -ModuleName InstallerAnalysisCommon Get-IaFileVersionInfo { [pscustomobject]@{ FileVersion = '24.08' } }
+        $fake = Join-Path $TestDrive '7z.exe'
+        Set-Content -LiteralPath $fake -Value 'fake'
+        Find-7ZipPath -PreferredPath $fake | Should -Be $fake
     }
 
     It 'does not return a preferred path that does not exist' {
