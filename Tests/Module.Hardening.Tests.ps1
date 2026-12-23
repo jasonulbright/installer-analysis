@@ -138,7 +138,9 @@ Describe 'Invoke-SevenZipBounded (G2-05)' {
         $code = Invoke-SevenZipBounded -SevenZipPath $script:PowerShellExe -ArgumentList @('-NoProfile', '-Command', '$t = [Console]::In.ReadToEnd(); Write-Output ("length=" + $t.Length)') -StdOutFile $out -TimeoutSec 90
         $clock.Stop()
         $code | Should -Be 0
-        (Get-Content -LiteralPath $out -Raw) | Should -Match 'length=0'
+        # Windows PowerShell 5.1 sends the encoding preamble (3 bytes of a UTF-8 byte order mark) when the console input is UTF-8.
+        # The test proves that the input ends: a program that waits for more input would run into the time limit.
+        (Get-Content -LiteralPath $out -Raw) | Should -Match 'length=(0|3)'
     }
 
     It 'stops a run that passes the time limit, with its child process' {
