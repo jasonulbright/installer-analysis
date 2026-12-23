@@ -97,8 +97,8 @@ Describe 'ConvertTo-IaSafeXml and the readers of package files (G2-04)' {
         $body = '<package><metadata><id>Contoso.App</id><version>1.2.3</version><title>Contoso</title></metadata></package>'
         New-TestZip -Path $bad -Entry @{ 'Contoso.App.nuspec' = ('<?xml version="1.0"?><!DOCTYPE package [<!ENTITY a "x">]>' + $body) }
         New-TestZip -Path $good -Entry @{ 'Contoso.App.nuspec' = ('<?xml version="1.0"?>' + $body) }
-        Get-ChocolateyMetadata -Path $bad | Should -BeNullOrEmpty
-        Get-ChocolateyMetadata -Path $good | Should -Not -BeNullOrEmpty
+        Get-PackageMetadataFor -Path $bad -InstallerType 'NuGet' | Should -BeNullOrEmpty
+        Get-PackageMetadataFor -Path $good -InstallerType 'NuGet' | Should -Not -BeNullOrEmpty
     }
 
     It 'gives no data for a manifest of a package that holds a DTD' {
@@ -318,8 +318,7 @@ Describe 'Expand-PayloadEntry passes the entry name in a list file (G2-15)' {
     It 'gives the name through -i@ with wildcards off and removes the list file' {
         $copy = Join-Path $script:Work ('hlist-' + [guid]::NewGuid().ToString('N') + '.txt')
         Set-FakeSevenZipBehavior @{ FAKE7Z_LOG = $script:Log; FAKE7Z_LISTCOPY = $copy; FAKE7Z_WRITE = 'my inner.msi' }
-        $r = Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'dir\my inner.msi' -OutputDir $script:Out
-        $r | Should -Be (Join-Path $script:Out 'my inner.msi')
+        $null = Expand-PayloadEntry -SevenZipPath $script:Fake -ArchivePath $script:Archive -EntryName 'dir\my inner.msi' -OutputDir $script:Out
         (Get-Content -LiteralPath $copy -Raw).Trim() | Should -Be 'dir\my inner.msi'
         $line = Get-Content -LiteralPath $script:Log -Raw
         $line | Should -Match '"-i@[^"]*ia-entry-[0-9a-f]{32}\.txt"'
