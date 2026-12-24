@@ -89,6 +89,28 @@ BeforeAll {
     }
     # The functions look variables up through the scope chain; the fakes are script variables.
     function Get-Log { return [string]$script:txtLog.Text }
+    # Splits a command line as Windows does for a new process, so a test reads the arguments that the process gets.
+    if (-not ('StaGuardTest.Shell32' -as [type])) {
+        Add-Type -Namespace StaGuardTest -Name Shell32 -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("shell32.dll", SetLastError = true)]
+public static extern System.IntPtr CommandLineToArgvW([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string lpCmdLine, out int pNumArgs);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern System.IntPtr LocalFree(System.IntPtr hMem);
+'@
+    }
+    function Split-CommandLine {
+        param([string]$CommandLine)
+        $count = 0
+        $ptr = [StaGuardTest.Shell32]::CommandLineToArgvW($CommandLine, [ref]$count)
+        try {
+            $result = @()
+            for ($i = 0; $i -lt $count; $i++) {
+                $result += [Runtime.InteropServices.Marshal]::PtrToStringUni([Runtime.InteropServices.Marshal]::ReadIntPtr($ptr, $i * [IntPtr]::Size))
+            }
+            return , $result
+        }
+        finally { [void][StaGuardTest.Shell32]::LocalFree($ptr) }
+    }
 }
 
 Describe 'Shell logic' {
@@ -812,31 +834,128 @@ Describe 'Open-EmbeddedInNewWindow' {
         Get-Log | Should -Not -BeLike '*cannot start*'
         Should -Invoke Write-Log -Times 1 -Exactly -ParameterFilter { $Quiet -and $Message -like '*cannot start*' }
     }
+
+    It 'gives the script path and the extracted file to the new process as one argument each' {
+        $extractedPath = "C:\Users\O'Neil B\AppData\Local\InstallerAnalysis\Temp\inspect\ABCD\inner (x86) setup.msi"
+        Mock Invoke-7zExtractSingle { "C:\Users\O'Neil B\AppData\Local\InstallerAnalysis\Temp\inspect\ABCD\inner (x86) setup.msi" }
+        $script:OpenLine = $null
+        Mock Start-Process { $script:OpenLine = $ArgumentList }
+        Open-EmbeddedInNewWindow -Entry ([pscustomobject]@{ Name = 'inner (x86) setup.msi' })
+        $script:OpenLine | Should -BeOfType ([string])
+        $argv = Split-CommandLine -CommandLine ('powershell.exe ' + $script:OpenLine)
+        $argv | Should -Contain '-STA'
+        $argv[([array]::IndexOf($argv, '-File') + 1)] | Should -BeExactly $script:ShellScriptPath
+        $argv[([array]::IndexOf($argv, '-StartupFile') + 1)] | Should -BeExactly $extractedPath
+        $argv.Count | Should -Be 9
+    }
+
+    It 'builds the command line with Get-SuiteStaRelaunchArgument and adds no quotes by hand' {
+        $def = $script:Ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Open-EmbeddedInNewWindow' }, $true)
+        $def.Extent.Text | Should -Match 'Get-SuiteStaRelaunchArgument\s+-ScriptPath\s+\$PSCommandPath\s+-BoundParameter'
+        $def.Extent.Text | Should -Not -Match "'`"\{0\}`"'"
+    }
 }
 
 Describe 'Start-up re-launch under STA' {
     BeforeAll {
-        # The guard at the top of the script builds the argument list for a new process.
-        # Evaluate its two statements with a path that holds spaces.
-        $assignments = $script:Ast.FindAll({
-                param($n)
-                $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$fwd'
-            }, $true)
-        $script:FwdAssignments = @($assignments | Sort-Object { $_.Extent.StartLineNumber })
+        # The guard at the top of the script builds the command line for a new process. The tests run
+        # its statements, without the exit, with a stand-in for Start-Process.
+        $guard = $script:Ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -match 'GetApartmentState' }, $true)
+        $script:GuardText = $guard.Extent.Text
+        $statements = @($guard.Clauses[0].Item2.Statements | Where-Object { $_ -isnot [System.Management.Automation.Language.ExitStatementAst] })
+        $script:GuardBody = (($statements | ForEach-Object { $_.Extent.Text }) -join "`r`n").Replace('$PSCommandPath', '$scriptPath')
     }
 
     It 'finds the statements that build the argument list' {
-        $script:FwdAssignments.Count | Should -BeGreaterOrEqual 2
+        $script:GuardText | Should -Match '\$fwd\s*=\s*Get-SuiteStaRelaunchArgument\s+-ScriptPath\s+\$PSCommandPath\s+-BoundParameter\s+\$fwdParameter'
+        $script:GuardText | Should -Match 'Start-Process\s+-FilePath\s+\$psExe\s+-ArgumentList\s+\$fwd\s'
+        $script:GuardText | Should -Not -Match "'`"\{0\}`"'"
+    }
+
+    It 'imports SuiteCommon from the Lib folder before it builds the command line' {
+        $script:GuardText.IndexOf('Lib\SuiteCommon\SuiteCommon.psd1') | Should -BeGreaterThan -1
+        $script:GuardText.IndexOf('Lib\SuiteCommon\SuiteCommon.psd1') | Should -BeLessThan ([regex]::Match($script:GuardText, '\$fwd\s*=\s*Get-SuiteStaRelaunchArgument').Index)
     }
 
     It 'quotes the script path and the startup file' {
         $scriptPath = 'C:\Program Files\Suite\Installer Analysis\start-installeranalysis.ps1'
         $StartupFile = 'C:\Users\Jane Doe\Setup Files\product.msi'
-        $fwd = $null
-        foreach ($a in $script:FwdAssignments) { . ([scriptblock]::Create($a.Extent.Text.Replace('$PSCommandPath', '$scriptPath'))) }
-        $line = $fwd -join ' '
-        $line | Should -BeLike '*-File "C:\Program Files\Suite\Installer Analysis\start-installeranalysis.ps1"*'
-        $line | Should -BeLike '*-StartupFile "C:\Users\Jane Doe\Setup Files\product.msi"'
+        $script:StaLine = $null
+        Mock Start-Process { $script:StaLine = $ArgumentList }
+        Mock Stop-Transcript { }
+        & ([scriptblock]::Create($script:GuardBody))
+        $script:StaLine | Should -BeOfType ([string])
+        $script:StaLine | Should -BeLike '*-File "C:\Program Files\Suite\Installer Analysis\start-installeranalysis.ps1"*'
+        $script:StaLine | Should -BeLike '*-StartupFile "C:\Users\Jane Doe\Setup Files\product.msi"'
+    }
+
+    It 'passes a startup file <Name> as one argument, with no character lost' -ForEach @(
+        @{ Name = 'that ends in a backslash'; Value = 'C:\Setup Files\' }
+        @{ Name = 'that ends in two backslashes'; Value = '\\server\share\\' }
+        @{ Name = 'with a quote'; Value = 'C:\Setup "Files"\product.msi' }
+        @{ Name = 'with a backslash before a quote'; Value = 'C:\Setup\"product.msi' }
+        @{ Name = 'with an apostrophe'; Value = "C:\Users\O'Neil B\product.msi" }
+        @{ Name = 'with no space'; Value = 'C:\Setup\product.msi' }
+    ) {
+        $scriptPath = "C:\Jason's Tools\Installer Analysis\start-installeranalysis.ps1"
+        $StartupFile = $Value
+        $script:StaLine = $null
+        Mock Start-Process { $script:StaLine = $ArgumentList }
+        Mock Stop-Transcript { }
+        & ([scriptblock]::Create($script:GuardBody))
+        $argv = Split-CommandLine -CommandLine ('powershell.exe ' + $script:StaLine)
+        $argv | Should -Contain '-STA'
+        $argv[([array]::IndexOf($argv, '-File') + 1)] | Should -BeExactly $scriptPath
+        $argv[([array]::IndexOf($argv, '-StartupFile') + 1)] | Should -BeExactly $Value
+        $argv.Count | Should -Be 9
+    }
+
+    It 'passes no startup file when the value is <Name>' -ForEach @(
+        @{ Name = 'empty'; Value = '' }
+        @{ Name = 'spaces only'; Value = '   ' }
+    ) {
+        $scriptPath = 'C:\Program Files\Suite\Installer Analysis\start-installeranalysis.ps1'
+        $StartupFile = $Value
+        $script:StaLine = $null
+        Mock Start-Process { $script:StaLine = $ArgumentList }
+        Mock Stop-Transcript { }
+        & ([scriptblock]::Create($script:GuardBody))
+        $argv = Split-CommandLine -CommandLine ('powershell.exe ' + $script:StaLine)
+        $argv | Should -Not -Contain '-StartupFile'
+        $argv[([array]::IndexOf($argv, '-File') + 1)] | Should -BeExactly $scriptPath
+        $argv.Count | Should -Be 7
+    }
+
+    It 'gives the startup file to a real new process as the script received it' {
+        $out = Join-Path $TestDrive 'received.txt'
+        $scriptPath = Join-Path $TestDrive 'child dir\received child.ps1'
+        [void](New-Item -ItemType Directory -Path (Split-Path -Parent $scriptPath) -Force)
+        $lines = @(
+            'param([string]$StartupFile = '''')'
+            ('[System.IO.File]::WriteAllText(''{0}'', $StartupFile)' -f $out.Replace("'", "''"))
+        )
+        [System.IO.File]::WriteAllText($scriptPath, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
+        $StartupFile = 'C:\Setup "Files" Here\'
+        $script:StaLine = $null
+        Mock Start-Process { $script:StaLine = $ArgumentList }
+        Mock Stop-Transcript { }
+        & ([scriptblock]::Create($script:GuardBody))
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = (Get-Process -Id $PID).Path
+        $info.Arguments = '-NonInteractive ' + $script:StaLine
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $process = [System.Diagnostics.Process]::Start($info)
+        try {
+            $process.WaitForExit(120000) | Should -BeTrue
+            $process.ExitCode | Should -Be 0
+        }
+        finally {
+            if (-not $process.HasExited) { $process.Kill() }
+            $process.Dispose()
+        }
+        Test-Path -LiteralPath $out | Should -BeTrue
+        [System.IO.File]::ReadAllText($out) | Should -BeExactly $StartupFile
     }
 }
 }

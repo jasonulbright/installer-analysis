@@ -15,6 +15,7 @@
 - Replace the CSV file in one step, so an interrupted export keeps the old file.
 - Keep a lone minus or plus sign in a CSV cell without a quote.
 - Show only the write error when a CSV export path has an illegal character.
+- Keep quotes and a final backslash in the startup file path on a restart.
 
 ## [2026.12.19.0041] - 2026-12-19
 

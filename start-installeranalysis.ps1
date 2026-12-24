@@ -52,10 +52,15 @@ if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     # user. It does not change system-wide execution policy and does not lower
     # any other security boundary -- WPF requires an STA apartment, so this is
     # a self-relaunch of the script the user already chose to run.
-    # Start-Process joins the elements with spaces and adds no quotes, so a
-    # path that holds a space needs its own quotes.
-    $fwd   = @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File',('"{0}"' -f $PSCommandPath))
-    if (-not [string]::IsNullOrWhiteSpace($StartupFile)) { $fwd += @('-StartupFile', ('"{0}"' -f $StartupFile)) }
+    # Start-Process joins the elements with spaces and adds no quotes. The
+    # SuiteCommon function quotes the script path and the startup file, so a
+    # space, a quote or a backslash at the end stays in one argument.
+    if (-not (Get-Command -Name Get-SuiteStaRelaunchArgument -ErrorAction SilentlyContinue)) {
+        Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'Lib\SuiteCommon\SuiteCommon.psd1') -Global -DisableNameChecking
+    }
+    $fwdParameter = [ordered]@{}
+    if (-not [string]::IsNullOrWhiteSpace($StartupFile)) { $fwdParameter['StartupFile'] = $StartupFile }
+    $fwd = Get-SuiteStaRelaunchArgument -ScriptPath $PSCommandPath -BoundParameter $fwdParameter
     Start-Process -FilePath $psExe -ArgumentList $fwd | Out-Null
     try { Stop-Transcript | Out-Null } catch { $null = $_ }
     exit 0
@@ -2332,10 +2337,10 @@ function Open-EmbeddedInNewWindow {
     # same script under the current user. It does not change system-wide
     # execution policy; WPF requires STA, and this re-launches the script the
     # user already chose to run.
-    # Start-Process adds no quotes: quote the paths, which hold spaces when the
-    # user name or the install folder does.
-    $relaunchArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File', ('"{0}"' -f $PSCommandPath), '-StartupFile', ('"{0}"' -f $extracted))
+    # Start-Process adds no quotes: the SuiteCommon function quotes the paths,
+    # which hold spaces when the user name or the install folder does.
     try {
+        $relaunchArgs = Get-SuiteStaRelaunchArgument -ScriptPath $PSCommandPath -BoundParameter ([ordered]@{ StartupFile = [string]$extracted })
         Start-Process -FilePath $psExe -ArgumentList $relaunchArgs | Out-Null
         Add-LogLine ('Spawned analyzer for {0}' -f $extracted)
     } catch {
