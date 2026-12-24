@@ -6024,47 +6024,28 @@ function Get-InterestingStrings {
 # Export
 # ---------------------------------------------------------------------------
 
-function script:ConvertTo-SafeCsvCell {
-    <#
-    .SYNOPSIS
-        Stops a spreadsheet from running a cell as a formula.
-    .DESCRIPTION
-        The values come from the installer under analysis, so they are not
-        trusted. Excel and other spreadsheet programs run a cell that starts
-        with =, +, - or @ (or with a tab or a carriage return) as a formula.
-        Such a cell gets a leading single quote, which the spreadsheet shows
-        as text. A plain number stays as it is.
-    #>
-    param([AllowNull()][object]$Value)
-
-    $text = [string]$Value
-    if ($text -match '^[-+]?\d+([.,]\d+)?$') { return $text }
-    if ($text -match '^[=+\-@\t\r]') { return "'" + $text }
-    return $text
-}
-
 function Export-AnalysisReport {
     <#
     .SYNOPSIS
-        Exports analysis results as CSV (property/value pairs).
+        Exports analysis results as CSV (property/value pairs) through Export-SuiteCsv. A cell that a
+        spreadsheet would run as a formula gets a single quote in front.
     #>
     param(
         [Parameter(Mandatory)][System.Data.DataTable]$DataTable,
         [Parameter(Mandatory)][string]$OutputPath
     )
 
-    $parentDir = Split-Path -Path $OutputPath -Parent
-    if ($parentDir -and -not (Test-Path -LiteralPath $parentDir)) {
-        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
-    }
-
     $rows = @()
     foreach ($row in $DataTable.Rows) {
         $obj = [ordered]@{}
-        foreach ($col in $DataTable.Columns) { $obj[$col.ColumnName] = ConvertTo-SafeCsvCell -Value $row[$col.ColumnName] }
+        foreach ($col in $DataTable.Columns) {
+            $cell = $row[$col.ColumnName]
+            if ($cell -is [System.DBNull]) { $cell = '' }
+            $obj[$col.ColumnName] = $cell
+        }
         $rows += [PSCustomObject]$obj
     }
-    $rows | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
+    Export-SuiteCsv -InputObject $rows -Path $OutputPath
     Write-Log "Exported CSV to $OutputPath"
 }
 

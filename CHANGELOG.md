@@ -11,6 +11,8 @@
 - Stop searching the PATH for 7z.exe. Use Program Files or the Options path.
 - Check the file version and signature of 7z.exe before the first start.
 - Give the name of an entry to 7-Zip in a list file. Refuse a quote or control character.
+- Quote CSV cells that start with a space and then a formula sign.
+- Replace the CSV file in one step, so an interrupted export keeps the old file.
 
 ## [2026.12.19.0041] - 2026-12-19
 
