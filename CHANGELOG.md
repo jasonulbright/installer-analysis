@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2026.12.24.0042] - 2026-12-24
+
+## 12 security and hardening fixes in package reading, 7-Zip and exports
+
 ### Fixed
 
 - Refuse a zip entry longer than 4 MB when reading text of a package.
