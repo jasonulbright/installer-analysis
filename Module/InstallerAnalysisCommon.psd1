@@ -1,6 +1,6 @@
 @{
     RootModule        = 'InstallerAnalysisCommon.psm1'
-    ModuleVersion     = '2026.12.19.0041'
+    ModuleVersion     = '2026.12.24.0042'
     GUID              = 'c3d4e5f6-a7b8-9012-cdef-456789012345'
     Author            = 'Jason Ulbright'
     Description       = 'Installer analysis tool - version intelligence, installer type detection, silent switches, payload extraction.'
