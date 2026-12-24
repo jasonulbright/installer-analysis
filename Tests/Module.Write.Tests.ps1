@@ -318,6 +318,7 @@ Describe 'Export-AnalysisReport' {
         @{ Lead = '+' ; Cell = '+1+1' }
         @{ Lead = '-' ; Cell = '-2+3' }
         @{ Lead = '@' ; Cell = '@SUM(A1:A2)' }
+        @{ Lead = ' ' ; Cell = ' =1+1' }
     ) {
         $hostile = New-Object System.Data.DataTable
         [void]$hostile.Columns.Add('Section'); [void]$hostile.Columns.Add('Property'); [void]$hostile.Columns.Add('Value')
@@ -329,16 +330,26 @@ Describe 'Export-AnalysisReport' {
         $value | Should -BeLike ("*" + $Cell)
     }
 
+    It 'writes the file as UTF-8 with a byte order mark and leaves no temp file' {
+        $dir = Join-Path $script:Work ('bom-' + [guid]::NewGuid().ToString('N'))
+        $out = Join-Path $dir 'report.csv'
+        Export-AnalysisReport -DataTable $script:Table -OutputPath $out
+        ([System.IO.File]::ReadAllBytes($out)[0..2] -join ',') | Should -Be '239,187,191'
+        @(Get-ChildItem -LiteralPath $dir).Name | Should -Be @('report.csv')
+    }
+
     It 'leaves ordinary text and numbers as they are' {
         $plain = New-Object System.Data.DataTable
         [void]$plain.Columns.Add('Section'); [void]$plain.Columns.Add('Property'); [void]$plain.Columns.Add('Value')
         [void]$plain.Rows.Add('Source', 'FileSize', '1048576')
         [void]$plain.Rows.Add('Source', 'ProductName', 'Acme Tool 1.2')
+        [void]$plain.Rows.Add('Source', 'Delta', '-5')
         $out = Join-Path $script:Work 'plain.csv'
         Export-AnalysisReport -DataTable $plain -OutputPath $out
         $rows = @(Import-Csv -LiteralPath $out -Encoding UTF8)
         $rows[0].Value | Should -Be '1048576'
         $rows[1].Value | Should -Be 'Acme Tool 1.2'
+        $rows[2].Value | Should -Be '-5'
     }
 }
 
