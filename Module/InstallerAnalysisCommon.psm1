@@ -1074,7 +1074,7 @@ function Get-ZipEntryPathByPattern {
 # The time limit of a pattern that this module runs on the text of an installer.
 $script:RegexTimeout = [TimeSpan]::FromSeconds(5)
 
-function Get-IaBoundedMatch {
+function script:Get-IaBoundedMatch {
     <#
     .SYNOPSIS
         Runs a pattern on a text of an installer with a time limit. Returns the match, or an empty match after the time limit.
