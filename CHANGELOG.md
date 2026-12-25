@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Put a time limit on six patterns that the module runs on installer text.
+
 ## [2026.12.24.0042] - 2026-12-24
 
 ## 12 security and hardening fixes in package reading, 7-Zip and exports
