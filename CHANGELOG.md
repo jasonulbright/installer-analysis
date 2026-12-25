@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2026.12.25.0043] - 2026-12-25
+
+## 6 patterns on installer text now have a time limit
+
 ### Fixed
 
 - Put a time limit on six patterns that the module runs on installer text.
