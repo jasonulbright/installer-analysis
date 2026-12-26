@@ -8,7 +8,7 @@ The buttons under the path box copy or save the analysis.
 |---|---|
 | **Copy Summary** | Puts the Overview text on the clipboard, ready to paste into a ticket or a change record. |
 | **Copy JSON** | Puts a JSON digest on the clipboard, with detection hints for the installer type. |
-| **Export CSV** | Saves the analysis table as a CSV file. |
+| **Export CSV** | Saves the analysis table as a CSV file. A text value that a spreadsheet reads as a formula gets a single quote in front of it. |
 | **Export HTML** | Saves the analysis as an HTML page. |
 
 ## When to use it

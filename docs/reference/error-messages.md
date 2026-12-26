@@ -28,6 +28,8 @@ None.
 | `Extract Payload: no payload listed for the current file.` | Log | The file has no payload list. | None. |
 | `Extract Payload: canceled (target not empty).` | Log | The target folder has files. | Select an empty folder. |
 | `Extract <name>: 7z.exe not found.` | Log | 7-Zip is missing. | Install 7-Zip. |
+| `7-Zip at '<path>' is not used: <reason>` | Log | The file does not pass the version or signature check. | Install 7-Zip 19.0 or newer in Program Files. |
+| `7-Zip was stopped: <reason>` and `Listing the payload stopped: <reason>` | Log | 7-Zip passed the time limit or the output limit. | Extract the file with 7-Zip by hand. |
 | `Hash: no rows selected.` and `Extract to temp: no rows selected.` | Log | No row is selected. | Select rows. |
 | `Open enclosing folder: path is empty or does not exist.` | Log | The path box is empty or the file is gone. | Open a file. |
 

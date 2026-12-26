@@ -18,7 +18,7 @@ None.
 
 ### 7-Zip Path
 
-Type the path of `7z.exe` or select **Browse...**. Leave the box empty to find 7-Zip in Program Files by itself.
+Type the path of `7z.exe` or select **Browse...**. Leave the box empty to find 7-Zip in Program Files by itself. A file that does not pass the check in [Payload](payload.md) is not used, and the tool then looks in Program Files.
 
 ![The 7-Zip Path page](../images/options.png)
 

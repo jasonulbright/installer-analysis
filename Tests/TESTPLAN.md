@@ -46,6 +46,15 @@ Each defect has a failing test that was run against the code before the fix.
 | Window guard | `WindowGuard.Tests.ps1` | The rule that lets window tests run (`Test-WindowTestsAllowed`): computer name and opt-in, with injected values. Every test file that opens a window uses the guard. Opens no window |
 | Windows | `Window.Tests.ps1` | Main window with its seven views filled with sample rows: names, titles, dialog XAML, no clipped text and nothing off screen at 1024x720 and 1440x900 in both themes, text and control contrast |
 
+## Tests added on 2026-12-23 and after
+
+The counts at the top do not include these files.
+
+| File | What it covers |
+|---|---|
+| `Module.Hardening.Tests.ps1` | The limits of package entries and XML, the 7-Zip check and limits, and entry names |
+| `Module.RegexTimeLimit.Tests.ps1` | The time limit of the patterns that run on installer text |
+
 ## Not covered, and why
 
 - Contrast of disabled controls, the sidebar button border and the light text boxes misses the standard (text 4.5:1, borders 3:1). The cause is the shared SuiteCommon palette and the MahApps styles. `Tests/KnownContrastDefects.ps1` lists each violation. The window test fails on a new one and on a listed one that is fixed. The fix belongs in `app-packager-suite`.

@@ -12,7 +12,8 @@ Use it to find the MSI inside a setup EXE, or to read an inner installer on its 
 
 ## Requirements
 
-- 7-Zip. The tool finds `7z.exe` in Program Files or at the path that you set in [Options dialog](options.md).
+- 7-Zip. The tool finds `7z.exe` in Program Files or at the path that you set in [Options dialog](options.md). It does not search the PATH.
+- The tool uses `7z.exe` only when its file version is 19.0 or newer and its signature is valid, or when it has no signature and is in Program Files. The official 7-Zip files have no signature. The log names the reason when the tool does not use a file.
 
 ## Steps
 
@@ -52,6 +53,9 @@ This guide ran on a lab computer without 7-Zip. It shows the empty **Payload** v
 
 - The tool removes the temporary folder `%LOCALAPPDATA%\InstallerAnalysis\Temp` when you close the window, as far as it can. Removal is best effort. Check the folder when removal matters.
 - The tool needs 7-Zip for the payload views. Metadata reads, for example of a Velopack setup, need no 7-Zip.
+- The tool stops 7-Zip when a list takes more than 120 seconds, when an extraction takes more than 1800 seconds, or when 7-Zip writes more than 64 MB of output. It closes the input of 7-Zip, so a password prompt cannot wait.
+- The tool does not extract one entry whose name has a double quote or a control character.
+- The tool does not read the text of a package entry that is longer than 4 MB, and it refuses XML with a DTD.
 - Extraction writes files to the folder that you choose.
 
 ## Troubleshooting
