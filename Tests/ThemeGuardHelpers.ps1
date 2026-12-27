@@ -6,6 +6,8 @@ $script:arrThemeProperty = @('FontSize', 'FontWeight', 'FontStyle', 'TextDecorat
 $script:strBannedPattern = '(?i)\b(easily|simply|seamless(ly)?|powerful|robust|streamline[sd]?|streamlining|quickly|just|effortless(ly)?|intuitive(ly)?|handy|helps you|allows you to)\b'
 $script:strXamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 
+. "$PSScriptRoot\SourceFiles.ps1"
+
 # The leaf of a property name: Border.Background, Controls:ControlsHelper.MouseOverBorderBrush and Background give the last word.
 function Get-PropertyLeaf {
     param([string]$Name)
@@ -71,6 +73,7 @@ function Get-RepoFile {
         if ($objTop.PSIsContainer) { $arrFile = @(Get-ChildItem -LiteralPath $objTop.FullName -Filter $Filter -File -Recurse) }
         elseif ($objTop.Name -like $Filter) { $arrFile = @($objTop) }
         foreach ($objFile in $arrFile) {
+            if (-not ($objFile | Select-SourceFile -Root $strRoot)) { continue }
             $strRelative = $objFile.FullName.Substring($strRoot.Length + 1)
             [PSCustomObject]@{ File = $objFile; Relative = $strRelative; Top = ($strRelative -split '\\')[0] }
         }
