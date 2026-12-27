@@ -6,8 +6,9 @@
 #>
 
 BeforeAll {
+    . "$PSScriptRoot\SourceFiles.ps1"
     $script:Root = Split-Path $PSScriptRoot -Parent
-    $script:Sources = @(Get-ChildItem -LiteralPath $script:Root -Recurse -File |
+    $script:Sources = @(Get-ChildItem -LiteralPath $script:Root -Recurse -File | Select-SourceFile -Root $script:Root |
             Where-Object { $_.Extension -in '.ps1', '.psm1' -and $_.FullName -notmatch '\\(Tests|Lib|tools)\\' })
 }
 
